@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { edgeErrorMessage } from "@/lib/edgeErrors";
+import { edgeErrorMessage, normalizeEdgeData } from "@/lib/edgeErrors";
 import { useAuth } from "@/hooks/useAuth";
 import { ROLE_BADGE, ROLE_LABELS } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,8 @@ export function DriversTab() {
     if (error) {
       toast.error(await edgeErrorMessage(error, "Could not load users."));
     } else {
-      setUsers((data?.users ?? []) as ManagedUser[]);
+      const payload = normalizeEdgeData<{ users: ManagedUser[] }>(data);
+      setUsers(payload?.users ?? []);
     }
     setLoading(false);
   }, []);
@@ -90,7 +91,8 @@ export function DriversTab() {
       toast.error(await edgeErrorMessage(error, "Could not create the driver."));
       return;
     }
-    toast.success(`${data?.email ?? "New driver"} added with the Driver role.`);
+    const created = normalizeEdgeData<{ email?: string }>(data);
+    toast.success(`${created?.email ?? "New driver"} added with the Driver role.`);
     setFullName("");
     setEmail("");
     setPassword("");

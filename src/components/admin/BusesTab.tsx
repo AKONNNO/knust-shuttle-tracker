@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bus,
   Plus,
@@ -63,6 +63,7 @@ function BusFormDialog({
   initial,
   routes,
   drivers,
+  assignedDrivers,
   onClose,
   onSaved,
 }: {
@@ -70,6 +71,7 @@ function BusFormDialog({
   initial: BusEntity | null;
   routes: { id: string; name: string }[];
   drivers: { id: string; full_name: string | null }[];
+  assignedDrivers: Map<string, string>;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -101,7 +103,14 @@ function BusFormDialog({
       ? await supabase.from("buses").update(payload).eq("id", initial.id)
       : await supabase.from("buses").insert(payload);
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      if (/duplicate key/i.test(error.message)) {
+        return toast.error(
+          "That driver is already assigned to another shuttle. A driver can only own one shuttle — unassign them there first."
+        );
+      }
+      return toast.error(error.message);
+    }
     toast.success(initial ? "Shuttle updated." : "Shuttle added.");
     await onSaved();
     onClose();
@@ -145,11 +154,17 @@ function BusFormDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Unassigned</SelectItem>
-                {drivers.map((d) => (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.full_name || "Driver"}
-                  </SelectItem>
-                ))}
+                {drivers.map((d) => {
+                  const takenBy = assignedDrivers.get(d.id);
+                  const isCurrent = initial?.driver_id === d.id;
+                  const disabled = !!takenBy && !isCurrent;
+                  return (
+                    <SelectItem key={d.id} value={d.id} disabled={disabled}>
+                      {d.full_name || "Driver"}
+                      {disabled ? ` — already on ${takenBy}` : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>
@@ -204,6 +219,15 @@ export function BusesTab() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // driver_id -> shuttle name, for drivers already on another shuttle.
+  const driversTaken = useMemo(() => {
+    const map = new Map<string, string>();
+    buses.forEach((b) => {
+      if (b.driver_id) map.set(b.driver_id, b.name);
+    });
+    return map;
+  }, [buses]);
 
   const toggleActive = async (bus: BusEntity) => {
     const { error } = await supabase
@@ -324,6 +348,7 @@ export function BusesTab() {
         initial={editing}
         routes={routes}
         drivers={drivers}
+        assignedDrivers={driversTaken}
         onClose={() => setEditorOpen(false)}
         onSaved={load}
       />
