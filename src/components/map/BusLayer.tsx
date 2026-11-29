@@ -65,9 +65,14 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
 
     const frame = (now: number) => {
       if (cancelled) return;
+
       // Bail out if the Leaflet map was torn down underneath us (2D⇄3D swap)
       // — calling setLatLng on a detached marker throws on `_leaflet_pos`.
-      if ((map as L.Map & { _removed?: boolean })._removed) return;
+      if ((map as L.Map & { _removed?: boolean })._removed) {
+        cancelled = true;
+        return;
+      }
+
       const dt = Math.min((now - last) / 1000, 0.5);
       last = now;
       const positions = positionsRef.current;
@@ -130,13 +135,25 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
       for (const [id, m] of Object.entries(markers)) {
         const pos = positions[id];
         if (!pos) {
-          m.marker.remove();
-          m.glow.remove();
+          try { m.marker.remove(); } catch { /* ignore */ }
+          try { m.glow.remove(); } catch { /* ignore */ }
           delete markers[id];
           continue;
         }
-        m.marker.setLatLng([pos.lat, pos.lng]);
-        m.glow.setLatLng([pos.lat, pos.lng]);
+        // Skip if marker is no longer attached to a map
+        if (!(m.marker as unknown as { _map?: L.Map })._map) {
+          delete markers[id];
+          continue;
+        }
+        try {
+          m.marker.setLatLng([pos.lat, pos.lng]);
+          m.glow.setLatLng([pos.lat, pos.lng]);
+        } catch {
+          // Markers became invalid (e.g., map was removed during 2D/3D switch)
+          delete markers[id];
+          delete positions[id];
+          continue;
+        }
         // Repaint the halo when the driver changes the fullness value.
         const occ = targets[id]?.occupancy ?? null;
         if (occ !== m.occupancy) {
