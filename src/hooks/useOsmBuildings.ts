@@ -1,6 +1,8 @@
 // Client wrapper for the cached Overpass proxy. Fetches the core-campus AOI
 // once, parses the raw Overpass payload and projects it into local metres.
 // Falls back to a minimal static dataset if Overpass is unavailable.
+//
+// Buildings data is cached in IndexedDB for instant loading on revisit.
 import { useQuery } from "@tanstack/react-query";
 import { CAMPUS_CENTER, CORE_CAMPUS_BBOX } from "@/lib/constants";
 import { parseOsmResponse } from "@/lib/osm/overpass";
@@ -11,6 +13,30 @@ import {
 import type { OsmDataSet, ProjectedBuilding, ProjectedGround } from "@/lib/osm/types";
 
 export const CORE_BBOX_KEY = CORE_CAMPUS_BBOX.join(",");
+
+// Fetch from API (used when cache miss or refresh needed)
+async function fetchFromApi(): Promise<OsmDataSet> {
+  const res = await fetch(`/api/osm-buildings?bbox=${CORE_BBOX_KEY}`);
+  if (!res.ok) {
+    throw new Error(`Could not load campus buildings (${res.status})`);
+  }
+  const json = (await res.json()) as object;
+  const raw = parseOsmResponse(json);
+  const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
+
+  return {
+    buildings: raw.buildings.map((b) => ({
+      ...b,
+      rings: {
+        outer: projectLngLatArray(b.rings.outer, proj),
+        holes: b.rings.holes.map((h) => projectLngLatArray(h, proj)),
+      },
+    })),
+    roads: raw.roads.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+    green: raw.green.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+    water: raw.water.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+  };
+}
 
 /** Minimal static fallback: a few representative KNUST campus buildings. */
 function getStaticFallback(): OsmDataSet {
@@ -47,26 +73,40 @@ export function useOsmBuildings() {
   return useQuery({
     queryKey: ["osm-buildings", CORE_BBOX_KEY],
     queryFn: async (): Promise<OsmDataSet> => {
-      const res = await fetch(`/api/osm-buildings?bbox=${CORE_BBOX_KEY}`);
-      if (!res.ok) {
-        throw new Error(`Could not load campus buildings (${res.status})`);
+      // First, try to load from IndexedDB cache (instant)
+      const { getCachedBuildings, cacheBuildings } = await import("@/lib/buildingsCache");
+      const cached = await getCachedBuildings();
+      
+      if (cached && typeof cached === "object") {
+        // Parse cached data and return immediately
+        const raw = parseOsmResponse(cached as Parameters<typeof parseOsmResponse>[0]);
+        const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
+        const result = {
+          buildings: raw.buildings.map((b) => ({
+            ...b,
+            rings: {
+              outer: projectLngLatArray(b.rings.outer, proj),
+              holes: b.rings.holes.map((h) => projectLngLatArray(h, proj)),
+            },
+          })),
+          roads: raw.roads.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+          green: raw.green.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+          water: raw.water.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
+        };
+        
+        return result;
       }
-      const json = (await res.json()) as object;
-      const raw = parseOsmResponse(json);
-      const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
-
-      return {
-        buildings: raw.buildings.map((b) => ({
-          ...b,
-          rings: {
-            outer: projectLngLatArray(b.rings.outer, proj),
-            holes: b.rings.holes.map((h) => projectLngLatArray(h, proj)),
-          },
-        })),
-        roads: raw.roads.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-        green: raw.green.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-        water: raw.water.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-      };
+      
+      // No cache, fetch from API
+      const result = await fetchFromApi();
+      
+      // Cache the raw response for next time (fire and forget)
+      fetch(`/api/osm-buildings?bbox=${CORE_BBOX_KEY}`)
+        .then((res) => res.ok ? res.json() : null)
+        .then((json) => json && cacheBuildings(json))
+        .catch(() => {});
+      
+      return result;
     },
     staleTime: Infinity,
     refetchOnWindowFocus: false,

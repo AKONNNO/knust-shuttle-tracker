@@ -404,39 +404,39 @@ export default function Tracker() {
                 >
                   3D
                   {!hasEnoughCache && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Caching tiles..." />
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" title="Caching tiles for fast 3D..." />
                   )}
-                  {hasEnoughCache && viewMode === "3d" && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                  {hasEnoughCache && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" title="3D ready - instant loading!" />
                   )}
                 </button>
               </div>
             </div>
             <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-9 w-9 rounded-xl"
-              title={mapMode === "dark" ? "Switch to light map" : "Switch to dark map"}
-              onClick={() => setMapMode((m) => (m === "dark" ? "light" : "dark"))}
-            >
-              {mapMode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
-            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl" title="Fit all buses"
-              onClick={fitAll}>
-              <Crosshair className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-9 w-9 rounded-xl"
-              title="Reset view"
-              onClick={() => map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2)}
-            >
-              <Compass className="h-4 w-4" />
-            </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-9 w-9 rounded-xl"
+                title={mapMode === "dark" ? "Switch to light map" : "Switch to dark map"}
+                onClick={() => setMapMode((m) => (m === "dark" ? "light" : "dark"))}
+              >
+                {mapMode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl" title="Fit all buses"
+                onClick={fitAll}>
+                <Crosshair className="h-4 w-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-9 w-9 rounded-xl"
+                title="Reset view"
+                onClick={() => map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2)}
+              >
+                <Compass className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-        </div>
 
         {/* Selected bus tracking tag */}
         {selectedBusObj && selectedBusObj.bus_locations && (
@@ -453,7 +453,7 @@ export default function Tracker() {
             )}
           </div>
         )}
-      </div>
+        </div>
 
       {/* Sidebar */}
       <div className="mt-4 lg:mt-0 space-y-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1 scrollbar-none">
