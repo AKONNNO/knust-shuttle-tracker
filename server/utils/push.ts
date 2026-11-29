@@ -2,7 +2,10 @@
 // Production uses the Supabase edge functions (supabase/functions/);
 // these utilities mirror them so the preview works end-to-end without secrets.
 // Requires SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in .env.local (else no-op).
-import { setVapidDetails, generateVAPIDKeys, sendNotification } from "web-push";
+// `web-push` is a CommonJS module — Vite/Nitro can't resolve named exports from
+// it, so import the default and destructure instead.
+import webpush from "web-push";
+const { setVapidDetails, generateVAPIDKeys, sendNotification } = webpush;
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export function getSupabaseAdmin(): SupabaseClient | null {
