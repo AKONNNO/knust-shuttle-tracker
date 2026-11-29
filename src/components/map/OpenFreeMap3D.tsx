@@ -48,9 +48,12 @@ interface OpenFreeMap3DProps {
   onFatalError?: () => void;
 }
 
-// Keyless OpenFreeMap vector styles: liberty (light) / dark-matter (dark).
+// Keyless vector styles. OpenFreeMap only serves liberty/bright/positron, so
+// its "dark-matter" URL 404s and breaks dark mode. Use CARTO's dark-matter GL
+// style instead (a real, publicly served dark vector basemap with building
+// data that powers the fill-extrusion layer).
 const LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty";
-const DARK_STYLE = "https://tiles.openfreemap.org/styles/dark-matter";
+const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 // Must run before any Map is constructed — module evaluation happens first.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -247,25 +250,37 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
     map.setPaintProperty("3d-buildings", "fill-extrusion-color", mode === "dark" ? "#2b2f38" : "#dfd9cf");
     return;
   }
-  // OpenFreeMap vector style exposes a single vector source (id `openmaptiles`).
+  // The vector style exposes a single vector source (OpenMapTiles schema, e.g.
+  // id `openmaptiles` on OpenFreeMap, or CARTO's building/transport sources).
   const vectorSource = Object.entries(style.sources).find(
     ([, s]) => (s as { type?: string }).type === "vector"
   )?.[0];
   if (!vectorSource) return;
 
-  map.addLayer({
-    id: "3d-buildings",
-    type: "fill-extrusion",
-    source: vectorSource,
-    "source-layer": "building",
-    minzoom: 14.8,
-    paint: {
-      "fill-extrusion-color": mode === "dark" ? "#2b2f38" : "#dfd9cf",
-      "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 5],
-      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
-      "fill-extrusion-opacity": 0.75,
-    },
-  });
+  // Only add the extrusion if that vector source actually carries building
+  // data; otherwise adding a layer referencing a missing source-layer throws.
+  const hasBuildingLayer = (style.layers || []).some(
+    (l) => l.source === vectorSource && l["source-layer"] === "building"
+  );
+  if (!hasBuildingLayer) return;
+
+  try {
+    map.addLayer({
+      id: "3d-buildings",
+      type: "fill-extrusion",
+      source: vectorSource,
+      "source-layer": "building",
+      minzoom: 14.8,
+      paint: {
+        "fill-extrusion-color": mode === "dark" ? "#2b2f38" : "#dfd9cf",
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 5],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+        "fill-extrusion-opacity": 0.75,
+      },
+    });
+  } catch {
+    // Style race / missing layer — the base map is still usable without it.
+  }
 }
 
 /**
@@ -308,6 +323,10 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   // Style URL the current map instance was created with — lets the mode effect
   // skip restyling when the map already shows this mode's style (mount/retry).
   const styleRef = useRef<string | null>(null);
+  // True once the map's first style has loaded successfully. Before that,
+  // load errors are treated as fatal (→ fallback scene); afterwards a failed
+  // style switch must not tear down an already-working map.
+  const loadedOnceRef = useRef(false);
 
   // Latest props through refs so callbacks can be re-bound without rebuilding.
   const propsRef = useRef(props);
@@ -422,6 +441,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
 
     // Track when map is fully ready
     map.on("load", () => {
+      loadedOnceRef.current = true;
       ensureLayers(map);
       addBuildings3D(map, propsRef.current.mode);
       hydrate(map);
@@ -446,9 +466,12 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     // production network and are recoverable, so they only surface the inline
     // retry overlay instead of permanently replacing this view.
     map.on("error", (e) => {
-      // Ignore events from a superseded map instance (hot-reload remount) and
-      // from a map that already loaded — they cannot mean startup failed.
-      if (mapRef.current !== map || map.loaded()) return;
+      // Ignore events from a superseded map instance (hot-reload remount).
+      if (mapRef.current !== map) return;
+      // Once a style has loaded successfully, later errors are non-fatal: a
+      // failed dark/light style switch keeps the previous style and must not
+      // leave an error overlay over the still-working map.
+      if (loadedOnceRef.current || map.loaded()) return;
       const msg = e.error?.message ?? "";
       // Aborted requests (fast panning, style swap, unmount) are benign noise.
       if (/abort/i.test(msg)) return;
