@@ -15,13 +15,16 @@ import {
   WifiOff,
   CalendarDays,
   UserRound,
+  Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useDriverSession } from "@/hooks/useDriverSession";
+import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { CampusMap } from "@/components/map/CampusMap";
 import { addRouteLayers, updateRoutes } from "@/components/map/mapLayers";
 import { addOrUpdateSource, routeFeatures } from "@/components/map/sources";
+import { OccupancySetter } from "@/components/driver/OccupancySetter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatDistance, formatDuration, routeNetworkBounds } from "@/lib/geo";
@@ -64,6 +67,7 @@ export default function Driver() {
   const [map, setMap] = useState<L.Map | null>(null);
   const [history, setHistory] = useState<HistoryTrip[]>([]);
   const [busy, setBusy] = useState<"start" | "end" | null>(null);
+  const { announcements } = useAnnouncements();
 
   const loadHistory = useCallback(async () => {
     const { data } = await supabase
@@ -177,6 +181,16 @@ export default function Driver() {
 
   return (
     <div className="space-y-5">
+      {announcements[0] && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/50 bg-amber-50 px-3.5 py-2.5 text-amber-900">
+          <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <p className="text-xs leading-relaxed">
+            <span className="font-bold">{announcements[0].title}: </span>
+            {announcements[0].message}
+          </p>
+        </div>
+      )}
+
       {/* Heading */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -294,6 +308,9 @@ export default function Driver() {
           )}
         </div>
       </div>
+
+      {/* Crowdedness */}
+      <OccupancySetter busId={myBus.id} />
 
       {/* Trip history */}
       <div className="rounded-[1.5rem] border border-border/70 bg-card p-5 shadow-sm">

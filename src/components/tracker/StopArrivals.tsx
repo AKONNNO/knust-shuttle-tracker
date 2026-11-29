@@ -8,6 +8,7 @@ import {
   routeTravelDistance,
 } from "@/lib/geo";
 import { routeColor } from "@/lib/routeColors";
+import { OccupancyBadge } from "@/components/tracker/OccupancyBadge";
 
 /** Re-renders on an interval so ETA countdowns tick down between GPS updates. */
 function useNow(intervalMs: number): number {
@@ -130,6 +131,11 @@ export function StopArrivals({ stop, buses, colorFor, offline }: StopArrivalsPro
                   </p>
                 </div>
                 <div className="text-right shrink-0">
+                  {bus.bus_locations?.occupancy && (
+                    <div className="mb-1 flex justify-end">
+                      <OccupancyBadge occupancy={bus.bus_locations.occupancy} size="xs" />
+                    </div>
+                  )}
                   {isOff ? (
                     <span className="text-[11px] font-bold text-muted-foreground">Offline</span>
                   ) : passed ? (

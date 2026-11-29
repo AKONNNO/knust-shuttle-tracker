@@ -1,5 +1,6 @@
 import { Bus as BusIcon, Wifi, WifiOff, ChevronRight, MessageSquare } from "lucide-react";
 import type { LiveBus } from "@/lib/types";
+import { OccupancyBadge } from "@/components/tracker/OccupancyBadge";
 
 export interface BusEtaInfo {
   nextStopName: string | null;
@@ -48,6 +49,9 @@ export function BusCard({ bus, routeColor, offline, eta, selected, onSelect, com
                 {commentCount}
               </span>
             )}
+            {bus.bus_locations?.occupancy ? (
+              <OccupancyBadge occupancy={bus.bus_locations.occupancy} />
+            ) : null}
             {offline ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-zinc-200 text-zinc-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
                 <WifiOff className="h-3 w-3" /> Offline

@@ -18,6 +18,21 @@ interface BusMarkerSet {
   glow: L.CircleMarker;
   rotEl: HTMLElement | null;
   markerEl: HTMLElement | null;
+  occupancy: string | null;
+}
+
+/** Glow colour the marker halo by driver-reported fullness. */
+function glowColor(occupancy: string | null | undefined): string {
+  switch (occupancy) {
+    case "full":
+      return "#dc2626";
+    case "busy":
+      return "#f59e0b";
+    case "low":
+      return "#10b981";
+    default:
+      return "#107C41";
+  }
 }
 
 interface BusLayerProps {
@@ -105,6 +120,7 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
             glow,
             markerEl: marker.getElement() ?? null,
             rotEl: marker.getElement()?.querySelector<HTMLElement>("[data-bus-rotate]") ?? null,
+            occupancy: loc.occupancy ?? null,
           };
         }
       }
@@ -118,6 +134,13 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
         }
         m.marker.setLatLng([pos.lat, pos.lng]);
         m.glow.setLatLng([pos.lat, pos.lng]);
+        // Repaint the halo when the driver changes the fullness value.
+        const occ = targets[id]?.occupancy ?? null;
+        if (occ !== m.occupancy) {
+          m.occupancy = occ;
+          const color = glowColor(occ);
+          m.glow.setStyle({ color, fillColor: color });
+        }
         // Elements are available once the marker is on the map; re-query in
         // case they were not ready on first spawn.
         if (!m.markerEl) m.markerEl = m.marker.getElement() ?? null;

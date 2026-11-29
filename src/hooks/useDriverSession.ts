@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useGeolocation } from "@/hooks/useGeolocation";
-import type { Bus, Trip } from "@/lib/types";
+import type { Bus, Stop, Trip } from "@/lib/types";
 import { DRIVER_LOCATION_INTERVAL_MS } from "@/lib/constants";
-import { haversineMeters } from "@/lib/geo";
+import { haversineMeters, routeTravelDistance } from "@/lib/geo";
 
 interface DriverSessionState {
   /** The bus assigned to this driver (first active match). */

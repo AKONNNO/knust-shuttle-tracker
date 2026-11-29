@@ -14,6 +14,10 @@ import { RouteFilter } from "@/components/tracker/RouteFilter";
 import { BusCard, type BusEtaInfo } from "@/components/tracker/BusCard";
 import { NearestStopCard } from "@/components/tracker/NearestStopCard";
 import { StopArrivals } from "@/components/tracker/StopArrivals";
+import { WatchStopCard } from "@/components/tracker/WatchStopCard";
+import { SavedStopsPanel } from "@/components/tracker/SavedStopsPanel";
+import { AnnouncementBanner } from "@/components/tracker/AnnouncementBanner";
+import { TripPlanner } from "@/components/tracker/TripPlanner";
 import { RideCommentsCard } from "@/components/tracker/RideCommentsCard";
 import { routeColor } from "@/lib/routeColors";
 import type { LiveBusWithStops, Stop } from "@/lib/types";
@@ -269,6 +273,8 @@ export default function Tracker() {
 
   return (
     <div className="space-y-4">
+      <AnnouncementBanner />
+
       {/* Page header: title + route selector (always visible above the map) */}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -348,7 +354,13 @@ export default function Tracker() {
       <div className="mt-4 lg:mt-0 space-y-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1 scrollbar-none">
         <NearestStopCard stops={stops} routeNamesByStop={routesByStop} />
 
+        <SavedStopsPanel buses={busesWithStops} offline={offline} />
+
+        <TripPlanner routes={routes} buses={busesWithStops} stops={stops} offline={offline} colorFor={colorFor} />
+
         <StopArrivals stop={arrivalsStop} buses={busesWithStops} colorFor={colorFor} offline={offline} />
+
+        {arrivalsStop && <WatchStopCard stop={arrivalsStop} />}
 
         {selectedBusObj && selectedBusObj.bus_locations && (
           <div className="rounded-2xl border border-primary/25 bg-card p-4 shadow-sm">
