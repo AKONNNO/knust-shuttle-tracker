@@ -3,8 +3,8 @@
 // Guarded by NITRO_CRON_SECRET; needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
 import { defineHandler } from "nitro";
 import { getRequestHeaders } from "nitro/h3";
-import { ensureVapidKeys, getSupabaseAdmin, hasCronSecret, sendPush } from "~~/utils/push";
-import { etaSeconds, routeTravelDistance } from "~~/utils/geo";
+import { ensureVapidKeys, getSupabaseAdmin, hasCronSecret, sendPush } from "../../../utils/push";
+import { etaSeconds, routeTravelDistance } from "../../../utils/geo";
 
 const LOG_RETENTION_MS = 48 * 60 * 60 * 1000;
 

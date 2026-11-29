@@ -3,7 +3,7 @@
 // the iOS apple-touch-icon and push-notification icons.
 import { defineHandler } from "nitro";
 import { getRouterParam, createError } from "nitro/h3";
-import { renderIconPng } from "~~/utils/icon";
+import { renderIconPng } from "../../../utils/icon";
 
 const MIN_SIZE = 16;
 const MAX_SIZE = 512;

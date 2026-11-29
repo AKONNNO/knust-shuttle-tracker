@@ -1,7 +1,7 @@
 // Returns the application server's VAPID public key so the client can create a
 // push subscription. The keypair is generated once and persisted in app_settings.
 import { defineHandler } from "nitro";
-import { ensureVapidKeys, getSupabaseAdmin } from "~~/utils/push";
+import { ensureVapidKeys, getSupabaseAdmin } from "../../../utils/push";
 
 export default defineHandler(async () => {
   const admin = getSupabaseAdmin();
