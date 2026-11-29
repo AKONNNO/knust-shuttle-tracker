@@ -27,8 +27,14 @@ function dyadTaggerSkipR3F(): Plugin {
 
 export default defineConfig(() => ({
   server: {
-    host: "::",
+    host: "0.0.0.0",
     port: 8080,
+  },
+  worker: {
+    format: "es",
+  },
+  optimizeDeps: {
+    exclude: ["maplibre-gl"],
   },
   plugins: [dyadTaggerSkipR3F(), react(), nitro()],
   resolve: {
