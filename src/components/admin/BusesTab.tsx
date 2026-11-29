@@ -8,6 +8,7 @@ import {
   Power,
   UserRound,
   Route,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -147,26 +148,73 @@ function BusFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Driver</Label>
-            <Select value={driverId} onValueChange={setDriverId}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Unassigned</SelectItem>
+            <Label>Assign a driver</Label>
+            {drivers.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border bg-muted/40 px-3 py-3 text-xs text-muted-foreground">
+                No drivers yet. Create one in the People tab first.
+              </p>
+            ) : (
+              <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                 {drivers.map((d) => {
                   const takenBy = assignedDrivers.get(d.id);
                   const isCurrent = initial?.driver_id === d.id;
                   const disabled = !!takenBy && !isCurrent;
+                  const selected = driverId === d.id;
+                  const initials = (d.full_name || "Driver")
+                    .split(" ")
+                    .map((w) => w[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase();
                   return (
-                    <SelectItem key={d.id} value={d.id} disabled={disabled}>
-                      {d.full_name || "Driver"}
-                      {disabled ? ` — already on ${takenBy}` : ""}
-                    </SelectItem>
+                    <button
+                      key={d.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setDriverId(selected ? "none" : d.id)}
+                      className={
+                        "flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors " +
+                        (selected
+                          ? "border-primary bg-primary/10"
+                          : disabled
+                          ? "cursor-not-allowed border-border/60 bg-muted/30 opacity-50"
+                          : "border-border/70 bg-card hover:border-primary/50 hover:bg-muted/40")
+                      }
+                    >
+                      <span
+                        className={
+                          "grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-extrabold " +
+                          (selected ? "bg-primary text-primary-foreground" : "bg-amber-100 text-amber-700")
+                        }
+                      >
+                        {initials}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{d.full_name || "Driver"}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {disabled ? `Assigned to ${takenBy}` : selected ? "Selected" : "Available"}
+                        </span>
+                      </span>
+                      <span
+                        className={
+                          "grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 " +
+                          (selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30")
+                        }
+                      >
+                        {selected && <Check className="h-3 w-3" />}
+                      </span>
+                    </button>
                   );
                 })}
-              </SelectContent>
-            </Select>
+              </div>
+            )}
+            {drivers.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {driverId !== "none"
+                  ? "Tap a driver again to leave the shuttle unassigned."
+                  : "Pick a driver below, or leave it unassigned."}
+              </p>
+            )}
           </div>
 
           <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3.5 py-3">
