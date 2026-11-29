@@ -409,11 +409,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
         [CAMPUS_CENTER.lng - 0.05, CAMPUS_CENTER.lat - 0.05],
         [CAMPUS_CENTER.lng + 0.05, CAMPUS_CENTER.lat + 0.05],
       ],
-      attributionControl: {
-        compact: true,
-        customAttribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://openfreemap.org">OpenFreeMap</a>',
-      },
+      attributionControl: false,
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
@@ -428,6 +424,8 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       warmTileCache(map);
       cacheVisibleTiles();
       prefetchStyleAssets(propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE);
+      // A late successful load dismisses any stale transient-error overlay.
+      setLoadError(null);
       setIsLoading(false);
     });
 
@@ -444,9 +442,12 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     // production network and are recoverable, so they only surface the inline
     // retry overlay instead of permanently replacing this view.
     map.on("error", (e) => {
-      // Only surface the error if we haven't already loaded successfully
-      if (!mapRef.current || map.loaded()) return;
+      // Ignore events from a superseded map instance (hot-reload remount) and
+      // from a map that already loaded — they cannot mean startup failed.
+      if (mapRef.current !== map || map.loaded()) return;
       const msg = e.error?.message ?? "";
+      // Aborted requests (fast panning, style swap, unmount) are benign noise.
+      if (/abort/i.test(msg)) return;
       if (msg.includes("WebGL") || msg.includes("webgl")) {
         fail("WebGL is not available. Your browser or device may not support 3D maps.");
       } else if (msg.includes("Worker")) {

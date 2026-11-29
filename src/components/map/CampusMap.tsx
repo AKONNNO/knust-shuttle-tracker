@@ -147,7 +147,7 @@ export function CampusMap({
       maxZoom: DEFAULT_MAX_ZOOM,
       zoomSnap: 0.5,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: false,
       maxBounds: L.latLngBounds(
         [CAMPUS_BOUNDS[0][1], CAMPUS_BOUNDS[0][0]],
         [CAMPUS_BOUNDS[1][1], CAMPUS_BOUNDS[1][0]]
