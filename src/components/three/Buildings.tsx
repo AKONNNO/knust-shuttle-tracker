@@ -22,7 +22,8 @@ import { SCENE_PALETTE } from "./tracker-3d";
 // so geometry.computeBoundsTree()/disposeBoundsTree() exist and meshes raycast
 // against the BVH. These functions are designed to be called as methods, relying
 // on `this`, so they must be installed on the prototype (not called directly).
-THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.BufferGeometry.prototype.computeBoundsTree =
+  computeBoundsTree as unknown as typeof THREE.BufferGeometry.prototype.computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 

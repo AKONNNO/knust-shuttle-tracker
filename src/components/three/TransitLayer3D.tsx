@@ -45,9 +45,11 @@ function BusMarker({
 }) {
   const group = useRef<THREE.Group>(null);
   const target = useRef({ x: 0, y: 0.55, z: 0, yaw: 0 });
+  const [px, pz] = projectToWorld(location.lat, location.lng);
   target.current = {
-    ...projectToWorld(location.lat, location.lng),
+    x: px,
     y: 0.55,
+    z: pz,
     yaw: headingToYaw(location.heading ?? 0),
   };
 

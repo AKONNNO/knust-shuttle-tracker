@@ -34,7 +34,7 @@ interface Campus3DSceneProps {
 
 /** Gently re-target the orbit controls toward the selected bus/stop. */
 function CameraRig({ desired }: { desired: [number, number, number] }) {
-  const controls = useThree((s) => s.controls) as
+  const controls = useThree((s) => s.controls) as unknown as
     | { target: { x: number; y: number; z: number } }
     | null;
   const desiredRef = useRef(desired);
