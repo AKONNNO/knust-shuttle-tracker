@@ -365,6 +365,7 @@ export default function Tracker() {
               onSelectRoute={setSelectedRoute}
               onSelectBus={setSelectedBus}
               onSelectStop={setSelectedStop}
+              onSwitchTo2D={() => switchView("2d")}
             />
           ) : (
             <>

@@ -22,7 +22,7 @@ import {
   prefetchStyleAssets,
 } from "@/lib/tileCache";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
-import { CheckCircle, Database } from "lucide-react";
+import { LoaderCircle, Database, AlertTriangle, RefreshCw } from "lucide-react";
 
 interface OpenFreeMap3DProps {
   mode: "light" | "dark";
@@ -38,6 +38,7 @@ interface OpenFreeMap3DProps {
   onSelectRoute: (id: string | null) => void;
   onSelectBus: (id: string | null) => void;
   onSelectStop: (id: string | null) => void;
+  onSwitchTo2D?: () => void;
 }
 
 // Keyless OpenFreeMap vector styles: liberty (light) / dark-matter (dark).
@@ -290,6 +291,9 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [cachedCount, setCachedCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const cancelCacheRef = useRef<(() => void) | null>(null);
 
   // Latest props through refs so callbacks can be re-bound without rebuilding.
@@ -380,6 +384,9 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
+    setIsLoading(true);
+    setLoadError(null);
+
     const map = new maplibregl.Map({
       container,
       style: propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE,
@@ -403,19 +410,44 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     map.dragRotate.enable();
     map.touchZoomRotate.enableRotation();
 
-    // Add transit layers immediately (they only hold empty sources until data
-    // arrives), then the extrusion once the vector style loads.
+    // Track when map is fully ready
     map.on("load", () => {
       ensureLayers(map);
       addBuildings3D(map, propsRef.current.mode);
       hydrate(map);
-      // Warm tile cache from IndexedDB first (fast, from cache)
       warmTileCache(map);
-      // Start caching visible tiles immediately
       cacheVisibleTiles();
-      // Prefetch style assets
       prefetchStyleAssets(propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE);
+      setIsLoading(false);
     });
+
+    // Handle style fetch errors (network failure, tile server down)
+    map.on("error", (e) => {
+      // Only surface the error if we haven't already loaded successfully
+      if (mapRef.current && !map.loaded()) {
+        const msg = e.error?.message ?? "";
+        if (msg.includes("WebGL") || msg.includes("webgl")) {
+          setLoadError("WebGL is not available. Your browser or device may not support 3D maps.");
+        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to")) {
+          setLoadError("Could not reach the map server. Check your internet connection.");
+        } else {
+          setLoadError("Failed to load the 3D map. Please try again.");
+        }
+        setIsLoading(false);
+      }
+    });
+
+    // Handle WebGL context lost
+    const onContextLost = () => {
+      setLoadError("The 3D map's graphics context was lost. This can happen if too many graphics are open.");
+      setIsLoading(false);
+    };
+    const onContextRestored = () => {
+      setLoadError(null);
+      setRetryKey((k) => k + 1);
+    };
+    container.addEventListener("webglcontextlost", onContextLost);
+    container.addEventListener("webglcontextrestored", onContextRestored);
 
     // Cache tiles as user pans/zooms (debounced)
     let cacheTimeout: ReturnType<typeof setTimeout>;
@@ -451,11 +483,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       map.off("moveend", onMapMove);
       map.off("zoomend", onMapMove);
       cancelCacheRef.current?.();
+      container.removeEventListener("webglcontextlost", onContextLost);
+      container.removeEventListener("webglcontextrestored", onContextRestored);
       map.remove();
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheVisibleTiles]);
+  }, [cacheVisibleTiles, retryKey]);
 
   // Swap data into the shared sources (cheap, no layer rebuild).
   function hydrate(map: maplibregl.Map) {
@@ -521,13 +555,62 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
 
+      {/* Loading overlay */}
+      {isLoading && !loadError && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/60 backdrop-blur-sm">
+          <div className="glass flex flex-col items-center gap-2.5 rounded-2xl px-6 py-4 shadow-sm">
+            <LoaderCircle className="h-7 w-7 animate-spin text-primary" />
+            <div className="text-center">
+              <p className="text-sm font-semibold">Loading 3D map</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Fetching tiles from OpenFreeMap…
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Error overlay */}
+      {loadError && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm">
+          <div className="glass flex flex-col items-center gap-3 rounded-2xl px-6 py-5 shadow-sm max-w-xs text-center">
+            <div className="grid h-12 w-12 place-items-center rounded-full bg-destructive/10">
+              <AlertTriangle className="h-6 w-6 text-destructive" />
+            </div>
+            <div>
+              <p className="text-sm font-bold">Map failed to load</p>
+              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                {loadError}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setRetryKey((k) => k + 1)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Try again
+              </button>
+              {props.onSwitchTo2D && (
+                <button
+                  onClick={props.onSwitchTo2D}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-bold hover:bg-muted transition-colors"
+                >
+                  Use 2D map
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Cached tiles indicator */}
-      {cachedCount > 0 && (
+      {cachedCount > 0 && !isLoading && !loadError && (
         <div className="absolute bottom-4 left-4 sm:left-auto sm:right-4 z-10">
           <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
             <Database className="h-3.5 w-3.5 text-green-600" />
             <span className="text-xs font-medium text-muted-foreground">
-              {cachedCount}
+              {cachedCount} tiles cached
             </span>
           </div>
         </div>
