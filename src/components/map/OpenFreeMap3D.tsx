@@ -212,12 +212,18 @@ function ensureLayers(map: maplibregl.Map) {
 
 /** Add the 3D building extrusion once the style is ready. */
 function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
+  // The style loads asynchronously — bail out until it's available. The
+  // `load` / `styledata` handlers re-invoke this at the right time.
+  if (!map.isStyleLoaded()) return;
+  const style = map.getStyle();
+  if (!style?.sources) return;
+
   if (map.getLayer("3d-buildings")) {
     map.setPaintProperty("3d-buildings", "fill-extrusion-color", mode === "dark" ? "#2b2f38" : "#dfd9cf");
     return;
   }
   // OpenFreeMap vector style exposes a single vector source (id `openmaptiles`).
-  const vectorSource = Object.entries(map.getStyle().sources).find(
+  const vectorSource = Object.entries(style.sources).find(
     ([, s]) => (s as { type?: string }).type === "vector"
   )?.[0];
   if (!vectorSource) return;
