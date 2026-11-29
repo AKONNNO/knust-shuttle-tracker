@@ -145,6 +145,12 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
           delete markers[id];
           continue;
         }
+        // Guard: only update if the DOM element has been initialized by Leaflet
+        // (i.e. _leaflet_pos exists). Otherwise bail — it'll get set on next frame.
+        const markerEl = m.marker.getElement();
+        if (!markerEl || !(markerEl as HTMLElement & { _leaflet_pos?: unknown })._leaflet_pos) {
+          continue;
+        }
         try {
           m.marker.setLatLng([pos.lat, pos.lng]);
           m.glow.setLatLng([pos.lat, pos.lng]);
