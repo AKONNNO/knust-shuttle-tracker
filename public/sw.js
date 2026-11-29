@@ -1,6 +1,6 @@
 /* KNUST Shuttle — service worker (push + offline shell). */
-const CACHE = "knust-shuttle-v1";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest"];
+const CACHE = "knust-shuttle-v2";
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -52,8 +52,8 @@ self.addEventListener("push", (event) => {
   }
   const options = {
     body: payload.body,
-    icon: "/favicon.ico",
-    badge: "/favicon.ico",
+    icon: "/api/icon/192",
+    badge: "/api/icon/96",
     data: { url: payload.url || "/tracker", ...(payload.data || {}) },
     vibrate: [120, 60, 120],
   };
