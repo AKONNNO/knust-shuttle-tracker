@@ -143,7 +143,6 @@ export function updateStops(
       fillColor: "#FFFFFF",
       fillOpacity: 1,
       interactive: true,
-      keyboard: false,
       className: "sd-stop-dot",
     })
       .addTo(dotGroup)

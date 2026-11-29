@@ -33,7 +33,7 @@ export function AnalyticsTab() {
       .order("started_at")
       .then(({ data, error: err }) => {
         setError(err ? err.message : null);
-        if (!err) setTrips((data ?? []) as TripRow[]);
+        if (!err) setTrips((data ?? []) as unknown as TripRow[]);
         setLoading(false);
       });
   }, []);

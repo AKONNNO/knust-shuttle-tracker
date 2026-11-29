@@ -21,7 +21,7 @@ interface SavedStopsPanelProps {
 }
 
 /** Nearest arrival (bus + minutes) for a single stop, or null. */
-function nearestArrival(stop: Stop, buses: LiveBusWithStops[], offline: Record<string, boolean>) {
+function nearestArrival(stop: Pick<Stop, "id" | "lat" | "lng">, buses: LiveBusWithStops[], offline: Record<string, boolean>) {
   let best: { name: string; etaSec: number } | null = null;
   for (const b of buses) {
     if (offline[b.id] || !b.bus_locations || !b.routes?.geometry) continue;

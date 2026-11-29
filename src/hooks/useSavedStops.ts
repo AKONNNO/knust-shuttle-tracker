@@ -45,7 +45,7 @@ export function useSavedStops(): SavedStopsState {
           stop_id: r.stop_id,
           minutes_before: r.minutes_before,
           created_at: r.created_at,
-          stop: (r.stops as Stop | null) ?? null,
+          stop: r.stops?.[0] ?? null,
         }))
       );
     setLoading(false);
@@ -77,7 +77,7 @@ export function useSavedStops(): SavedStopsState {
         stop_id: data.stop_id,
         minutes_before: data.minutes_before,
         created_at: data.created_at,
-        stop: (data.stops as Stop | null) ?? null,
+        stop: data.stops?.[0] ?? null,
       };
       setSaved((cur) => {
         const rest = cur.filter((s) => s.stop_id !== stopId);
