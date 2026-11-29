@@ -2,10 +2,10 @@
 // building block city, flat ground and live transit, plus the HUD overlays
 // (loading / error / attribution / building info panel).
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { Box, LoaderCircle, RefreshCcw } from "lucide-react";
+import { Box, RefreshCcw } from "lucide-react";
 import { useOsmBuildings } from "@/hooks/useOsmBuildings";
 import type { BuildingMeta } from "@/lib/osm/buildingsGeometry";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
@@ -139,12 +139,27 @@ export function Campus3DScene(props: Campus3DSceneProps) {
       <SceneAttribution />
       <BuildingInfoPanel meta={selectedBuilding} onClose={() => setSelectedBuilding(null)} />
 
+      {/* Loading skeleton: shimmering skyline + ground bar echoing the scene */}
       {isLoading && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-background/40 backdrop-blur-sm">
-          <div className="glass flex items-center gap-2.5 rounded-2xl px-5 py-3 text-sm font-semibold">
-            <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
-            Building campus model…
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-background/70 backdrop-blur-sm">
+          <div className="flex items-end gap-1.5 sm:gap-2" aria-hidden>
+            {[44, 72, 52, 92, 60, 84, 48, 76, 40].map((h, i) => (
+              <div
+                key={i}
+                className="shimmer w-4 rounded-t-lg bg-muted sm:w-5"
+                style={
+                  {
+                    height: h,
+                    "--shimmer-delay": `${(i % 4) * 0.4}s`,
+                  } as CSSProperties
+                }
+              />
+            ))}
           </div>
+          <div className="shimmer h-1.5 w-52 rounded-full bg-muted" />
+          <p className="text-xs font-semibold text-muted-foreground">
+            Building campus model…
+          </p>
         </div>
       )}
 
