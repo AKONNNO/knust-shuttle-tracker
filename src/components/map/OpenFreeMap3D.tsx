@@ -39,6 +39,8 @@ interface OpenFreeMap3DProps {
   onSelectBus: (id: string | null) => void;
   onSelectStop: (id: string | null) => void;
   onSwitchTo2D?: () => void;
+  /** Fired when the map fails fatally (worker/WebGL/network) so the parent can fall back to the R3F scene. */
+  onFatalError?: () => void;
 }
 
 // Keyless OpenFreeMap vector styles: liberty (light) / dark-matter (dark).
@@ -404,9 +406,6 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
         customAttribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://openfreemap.org">OpenFreeMap</a>',
       },
-      // Disable the web worker to avoid Vite dev-server URL resolution failures.
-      // See: https://github.com/maplibre/maplibre-gl-js/issues/4704
-      worker: false,
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
@@ -424,26 +423,31 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       setIsLoading(false);
     });
 
-    // Handle style fetch errors (network failure, tile server down)
+    // Report a fatal load failure — the parent swaps to the R3F fallback scene.
+    const fail = (message: string) => {
+      setLoadError(message);
+      setIsLoading(false);
+      propsRef.current.onFatalError?.();
+    };
+
+    // Handle style fetch errors (network failure, tile server down, worker load failure)
     map.on("error", (e) => {
       // Only surface the error if we haven't already loaded successfully
       if (mapRef.current && !map.loaded()) {
         const msg = e.error?.message ?? "";
         if (msg.includes("WebGL") || msg.includes("webgl")) {
-          setLoadError("WebGL is not available. Your browser or device may not support 3D maps.");
-        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to")) {
-          setLoadError("Could not reach the map server. Check your internet connection.");
+          fail("WebGL is not available. Your browser or device may not support 3D maps.");
+        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to") || msg.includes("Worker")) {
+          fail("Could not reach the map server. Check your internet connection.");
         } else {
-          setLoadError("Failed to load the 3D map. Please try again.");
+          fail("Failed to load the 3D map. Please try again.");
         }
-        setIsLoading(false);
       }
     });
 
     // Handle WebGL context lost
     const onContextLost = () => {
-      setLoadError("The 3D map's graphics context was lost. This can happen if too many graphics are open.");
-      setIsLoading(false);
+      fail("The 3D map's graphics context was lost. This can happen if too many graphics are open.");
     };
     const onContextRestored = () => {
       setLoadError(null);
