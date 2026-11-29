@@ -148,19 +148,16 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         </div>
       )}
 
-      {isError && !data && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-background/50">
-          <div className="glass max-w-xs rounded-2xl p-5 text-center">
-            <Box className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-bold">Couldn't load campus buildings</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Overpass may be busy. Switch to the 2D map or try again.
-            </p>
+      {isError && !isLoading && (
+        <div className="absolute bottom-4 left-4 z-10">
+          <div className="glass flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
+            <Box className="h-4 w-4 text-muted-foreground" />
+            <span className="text-muted-foreground">Using cached buildings</span>
             <button
               onClick={() => refetch()}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90"
+              className="ml-1 inline-flex items-center gap-1 rounded bg-primary/20 px-2 py-0.5 text-primary hover:bg-primary/30"
             >
-              <RefreshCcw className="h-3.5 w-3.5" /> Retry
+              <RefreshCcw className="h-3 w-3" /> Retry
             </button>
           </div>
         </div>

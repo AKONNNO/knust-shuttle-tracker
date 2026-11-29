@@ -72,7 +72,9 @@ export function useOsmBuildings() {
     refetchOnWindowFocus: false,
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
-    // Fallback to static data if all retries fail
+    // Fallback to static data if all retries fail (keeps app functional)
     placeholderData: getStaticFallback,
+    // Don't throw on error so placeholderData is still used
+    throwOnError: false,
   });
 }
