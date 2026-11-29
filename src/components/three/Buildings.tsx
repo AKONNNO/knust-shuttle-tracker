@@ -18,11 +18,8 @@ import {
 import type { OsmDataSet } from "@/lib/osm/types";
 import { SCENE_PALETTE } from "./tracker-3d";
 
-// three-mesh-bvh ships these as prototype-method-style extensions; install
-// them once per its docs so geometry.computeBoundsTree()/disposeBoundsTree()
-// exist and meshes raycast against the BVH.
-THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
-THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+// three-mesh-bvh: install raycast override on Mesh so raycasting uses BVH.
+// For geometry BVH we call the functions directly to avoid prototype issues.
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 interface BuildingsProps {
@@ -64,7 +61,7 @@ export function Buildings({
   // Enable BVH-accelerated raycasting on the merged mesh.
   useEffect(() => {
     if (!out) return;
-    out.geometry.computeBoundsTree();
+    computeBoundsTree(out.geometry);
   }, [out]);
 
   // Lifecycle: restart rise animation when geometry changes, dispose the
@@ -74,7 +71,7 @@ export function Buildings({
     startedAt.current = null;
     riseUniform.current.value = 0;
     return () => {
-      out.geometry.disposeBoundsTree();
+      disposeBoundsTree(out.geometry);
       disposeBuildingGeometry(out);
     };
   }, [out]);
