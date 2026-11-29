@@ -323,10 +323,30 @@ export default function Tracker() {
       <div className="lg:grid lg:grid-cols-[1fr_384px] lg:gap-4 items-start">
         {/* Map */}
         <div className="relative h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
-          <CampusMap onReady={setMap} className="h-full w-full" dragRotate basemap={mapMode} />
+          {viewMode === "3d" ? (
+            <Campus3DScene
+              mode={mapMode}
+              routes={routes}
+              stops={stops}
+              buses={busesWithStops}
+              locations={locations}
+              offline={offline}
+              selectedRoute={selectedRoute}
+              selectedBus={selectedBus}
+              selectedStop={selectedStop}
+              colorFor={colorFor}
+              onSelectRoute={setSelectedRoute}
+              onSelectBus={setSelectedBus}
+              onSelectStop={setSelectedStop}
+            />
+          ) : (
+            <>
+              <CampusMap onReady={setMap} className="h-full w-full" dragRotate basemap={mapMode} />
 
-          {/* Live bus markers (interpolated + heading-aware) */}
-          {map && <BusLayer map={map} locations={locations} offline={offline} />}
+              {/* Live bus markers (interpolated + heading-aware) */}
+              {map && <BusLayer map={map} locations={locations} offline={offline} />}
+            </>
+          )}
 
           {/* Controls */}
         <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1.5">
