@@ -359,22 +359,42 @@ export default function Tracker() {
         {/* Map */}
         <div className="relative z-0 h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
           {viewMode === "3d" ? (
-            <OpenFreeMap3D
-              mode={mapMode}
-              routes={routes}
-              stops={stops}
-              buses={busesWithStops}
-              locations={locations}
-              offline={offline}
-              selectedRoute={selectedRoute}
-              selectedBus={selectedBus}
-              selectedStop={selectedStop}
-              colorFor={colorFor}
-              onSelectRoute={setSelectedRoute}
-              onSelectBus={setSelectedBus}
-              onSelectStop={setSelectedStop}
-              onSwitchTo2D={() => switchView("2d")}
-            />
+            r3fFallback ? (
+              // Fallback: react-three-fiber scene when OpenFreeMap3D can't load.
+              <Campus3DScene
+                mode={mapMode}
+                routes={routes}
+                stops={stops}
+                buses={busesWithStops}
+                locations={locations}
+                offline={offline}
+                selectedRoute={selectedRoute}
+                selectedBus={selectedBus}
+                selectedStop={selectedStop}
+                colorFor={colorFor}
+                onSelectRoute={setSelectedRoute}
+                onSelectBus={setSelectedBus}
+                onSelectStop={setSelectedStop}
+              />
+            ) : (
+              <OpenFreeMap3D
+                mode={mapMode}
+                routes={routes}
+                stops={stops}
+                buses={busesWithStops}
+                locations={locations}
+                offline={offline}
+                selectedRoute={selectedRoute}
+                selectedBus={selectedBus}
+                selectedStop={selectedStop}
+                colorFor={colorFor}
+                onSelectRoute={setSelectedRoute}
+                onSelectBus={setSelectedBus}
+                onSelectStop={setSelectedStop}
+                onSwitchTo2D={() => switchView("2d")}
+                onFatalError={() => setR3fFallback(true)}
+              />
+            )
           ) : (
             <>
               <CampusMap onReady={setMap} className="h-full w-full" dragRotate basemap={mapMode} />
