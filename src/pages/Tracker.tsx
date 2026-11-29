@@ -8,7 +8,7 @@ import { useGeolocation } from "@/hooks/useGeolocation";
 import { useCommentCounts } from "@/hooks/useCommentCounts";
 import { CampusMap, type MapMode } from "@/components/map/CampusMap";
 import { BusLayer } from "@/components/map/BusLayer";
-import { Campus3DScene } from "@/components/three/Campus3DScene";
+import { OpenFreeMap3D } from "@/components/map/OpenFreeMap3D";
 import {
   getInitialTrackerView,
   TRACKER_VIEW_KEY,
@@ -331,7 +331,7 @@ export default function Tracker() {
         {/* Map */}
         <div className="relative h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
           {viewMode === "3d" ? (
-            <Campus3DScene
+            <OpenFreeMap3D
               mode={mapMode}
               routes={routes}
               stops={stops}
