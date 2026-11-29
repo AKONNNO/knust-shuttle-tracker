@@ -11,6 +11,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { roleHome } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
+import { InstallPrompt } from "@/components/InstallPrompt";
 
 const FEATURES = [
   {
@@ -47,6 +48,8 @@ export default function Index() {
 
   return (
     <div className="min-h-dvh bg-background">
+      <InstallPrompt />
+
       {/* Nav */}
       <header className="sticky top-0 z-40 glass border-b border-border/60">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 h-16 flex items-center gap-3">

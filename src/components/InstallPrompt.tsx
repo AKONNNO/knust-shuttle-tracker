@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   Bus,
   Smartphone,
@@ -15,7 +10,9 @@ import {
   X,
 } from "lucide-react";
 
+// Permanent "stop showing this" flag (localStorage) vs. the once-per-session gate.
 const DISMISS_KEY = "knust-shuttle-a2hs-dismissed";
+const SESSION_SHOWN_KEY = "knust-shuttle-a2hs-shown-session";
 
 type Platform = "ios" | "android" | "desktop";
 
@@ -122,20 +119,28 @@ export function InstallPrompt() {
       window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as { standalone?: boolean }).standalone === true;
     if (isStandalone) return;
-    // Respect the student's "stop showing this" choice.
+    // Permanently stopped by the student? Then never show again.
     if (localStorage.getItem(DISMISS_KEY) === "1") return;
+    // Already shown earlier in this app session? Then don't repeat it.
+    if (sessionStorage.getItem(SESSION_SHOWN_KEY) === "1") return;
 
     setPlatform(getPlatform());
+
+    const showOnce = () => {
+      sessionStorage.setItem(SESSION_SHOWN_KEY, "1");
+      setOpen(true);
+    };
 
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       installEvent.current = e as BeforeInstallPromptEvent;
       setPlatform("android");
-      setOpen(true);
+      showOnce();
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
 
-    const t = window.setTimeout(() => setOpen(true), 1000);
+    // Small delay so the popup appears after the entrance animation, not on top of it.
+    const t = window.setTimeout(showOnce, 1000);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -159,99 +164,101 @@ export function InstallPrompt() {
   const canNativeInstall = Boolean(installEvent.current);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        className="max-w-md gap-0 overflow-hidden rounded-[2rem] border-border/70 bg-background p-0 shadow-[0_30px_80px_-20px_rgba(15,60,40,0.55)]"
-        hideCloseButton
-      >
-        <DialogTitle className="sr-only">Add KNUST Shuttle to your home screen</DialogTitle>
-        <DialogDescription className="sr-only">
-          Follow the steps below to install the KNUST Shuttle app on your device.
-        </DialogDescription>
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2rem] border border-border/70 bg-background shadow-[0_30px_80px_-20px_rgba(15,60,40,0.55)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-[48%] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-top-[48%]">
+          <DialogPrimitive.Title className="sr-only">
+            Add KNUST Shuttle to your home screen
+          </DialogPrimitive.Title>
+          <DialogPrimitive.Description className="sr-only">
+            Follow the steps below to install the KNUST Shuttle app on your device.
+          </DialogPrimitive.Description>
 
-        {/* Hero */}
-        <div className="relative bg-[#0E3B26] px-6 pb-5 pt-7 text-[#F6EFDD]">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-20"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 85% 10%, #F5A623 0, transparent 32%), radial-gradient(circle at 10% 90%, #3B8E5F 0, transparent 30%)",
-            }}
-          />
-          <button
-            onClick={() => setOpen(false)}
-            aria-label="Close"
-            className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[#F6EFDD]/80 transition hover:bg-white/20 hover:text-[#F6EFDD]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <p className="relative inline-flex items-center gap-1.5 rounded-full bg-[#F5A623]/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-[#F5A623]">
-            <Smartphone className="h-3.5 w-3.5" />
-            Pro tip
-          </p>
-          <h3 className="relative mt-2.5 text-xl font-extrabold leading-tight tracking-tight">
-            Take the app with you
-          </h3>
-          <p className="relative mt-1.5 text-[13px] leading-relaxed text-[#F6EFDD]/75">
-            Add KNUST Shuttle to your home screen to open the live tracker in one
-            tap — just like a native app.
-          </p>
-        </div>
-
-        {/* Body */}
-        <div className="grid gap-5 p-6 sm:grid-cols-[1fr_178px]">
-          <div className="order-2 sm:order-1">
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground">
-              How to install
+          {/* Hero */}
+          <div className="relative bg-[#0E3B26] px-6 pb-5 pt-7 text-[#F6EFDD]">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-20"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle at 85% 10%, #F5A623 0, transparent 32%), radial-gradient(circle at 10% 90%, #3B8E5F 0, transparent 30%)",
+              }}
+            />
+            <button
+              onClick={() => setOpen(false)}
+              aria-label="Close"
+              className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[#F6EFDD]/80 transition hover:bg-white/20 hover:text-[#F6EFDD]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <p className="relative inline-flex items-center gap-1.5 rounded-full bg-[#F5A623]/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-[#F5A623]">
+              <Smartphone className="h-3.5 w-3.5" />
+              Pro tip
             </p>
-            <ol className="mt-3 space-y-3">
-              {STEPS[platform].map((s, i) => (
-                <li key={i} className="flex items-start gap-3">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                    <s.icon className="h-4 w-4" />
-                  </span>
-                  <span className="pt-0.5 text-sm font-medium leading-snug text-foreground/90">
-                    {s.title}
-                  </span>
-                </li>
-              ))}
-            </ol>
-
-            {canNativeInstall && (
-              <button
-                onClick={install}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-sm transition hover:bg-primary/90"
-              >
-                <Download className="h-4 w-4" />
-                Install app
-              </button>
-            )}
+            <h3 className="relative mt-2.5 text-xl font-extrabold leading-tight tracking-tight">
+              Take the app with you
+            </h3>
+            <p className="relative mt-1.5 text-[13px] leading-relaxed text-[#F6EFDD]/75">
+              Add KNUST Shuttle to your home screen to open the live tracker in
+              one tap — just like a native app.
+            </p>
           </div>
 
-          <div className="order-1 sm:order-2 self-center">
-            <PhoneMockup />
-          </div>
-        </div>
+          {/* Body */}
+          <div className="grid gap-5 p-6 sm:grid-cols-[1fr_178px]">
+            <div className="order-2 sm:order-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                How to install
+              </p>
+              <ol className="mt-3 space-y-3">
+                {STEPS[platform].map((s, i) => (
+                  <li key={i} className="flex items-start gap-3">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                      <s.icon className="h-4 w-4" />
+                    </span>
+                    <span className="pt-0.5 text-sm font-medium leading-snug text-foreground/90">
+                      {s.title}
+                    </span>
+                  </li>
+                ))}
+              </ol>
 
-        {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-border/70 bg-muted/40 px-6 py-4">
-          <button
-            onClick={dismissForever}
-            className="group inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
-          >
-            <span className="grid h-4 w-4 place-items-center rounded border border-muted-foreground/50 group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground">
-              <Check className="h-3 w-3" />
-            </span>
-            Don't show this again
-          </button>
-          <button
-            onClick={() => setOpen(false)}
-            className="ml-auto rounded-xl bg-[#0E3B26] px-5 py-2.5 text-sm font-bold text-[#F6EFDD] transition hover:bg-[#0E3B26]/90"
-          >
-            Got it
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
+              {canNativeInstall && (
+                <button
+                  onClick={install}
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-sm transition hover:bg-primary/90"
+                >
+                  <Download className="h-4 w-4" />
+                  Install app
+                </button>
+              )}
+            </div>
+
+            <div className="order-1 self-center sm:order-2">
+              <PhoneMockup />
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center gap-2 border-t border-border/70 bg-muted/40 px-6 py-4">
+            <button
+              onClick={dismissForever}
+              className="group inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <span className="grid h-4 w-4 place-items-center rounded border border-muted-foreground/50 group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground">
+                <Check className="h-3 w-3" />
+              </span>
+              Don't show this again
+            </button>
+            <button
+              onClick={() => setOpen(false)}
+              className="ml-auto rounded-xl bg-[#0E3B26] px-5 py-2.5 text-sm font-bold text-[#F6EFDD] transition hover:bg-[#0E3B26]/90"
+            >
+              Got it
+            </button>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
