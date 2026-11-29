@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
-import { Compass, Crosshair, Bus as BusIcon, Route, LoaderCircle, Moon, Sun, Box, RefreshCcw } from "lucide-react";
+import { Compass, Crosshair, Bus as BusIcon, Route, LoaderCircle, Moon, Sun, Box, RefreshCcw, Eye, EyeOff } from "lucide-react";
 import { useLiveBuses } from "@/hooks/useLiveBuses";
 import { useRoutes } from "@/hooks/useRoutes";
 import { useStops } from "@/hooks/useStops";
@@ -100,6 +100,7 @@ export default function Tracker() {
   const [viewMode, setViewMode] = useState<TrackerView>("2d"); // Default to 2D
   const [r3fFallback, setR3fFallback] = useState(false); // R3F scene replaces OpenFreeMap3D when it fails
   const [hasEnoughCache, setHasEnoughCache] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const boundsAppliedRef = useRef(false);
 
   // Check if 3D map tiles are cached on mount
@@ -419,67 +420,89 @@ export default function Tracker() {
             </div>
           )}
 
-          {/* Controls */}
+          {/* Controls — hideable via the eye button */}
           <div className="absolute bottom-2.5 right-2.5 z-[1000] flex flex-col items-end gap-1.5">
-            {/* Segmented 2D | 3D toggle */}
-            <div className="glass rounded-2xl p-1.5">
-              <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
-                <button
-                  type="button"
-                  onClick={() => switchView("2d")}
-                  className={
-                    "rounded-lg px-3 py-1 transition-colors " +
-                    (viewMode === "2d"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground")
-                  }
-                >
-                  2D
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchView("3d")}
-                  className={
-                    "rounded-lg px-3 py-1 transition-colors flex items-center gap-1 " +
-                    (viewMode === "3d"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground")
-                  }
-                >
-                  3D
-                  {!hasEnoughCache && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" title="Caching tiles for fast 3D..." />
-                  )}
-                  {hasEnoughCache && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" title="3D ready - instant loading!" />
-                  )}
-                </button>
-              </div>
-            </div>
-            <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-9 w-9 rounded-xl"
-                title={mapMode === "dark" ? "Switch to light map" : "Switch to dark map"}
-                onClick={() => setMapMode((m) => (m === "dark" ? "light" : "dark"))}
+            {controlsVisible ? (
+              <>
+                {/* Segmented 2D | 3D toggle */}
+                <div className="glass rounded-2xl p-1.5">
+                  <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => switchView("2d")}
+                      className={
+                        "rounded-lg px-3 py-1 transition-colors " +
+                        (viewMode === "2d"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground")
+                      }
+                    >
+                      2D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchView("3d")}
+                      className={
+                        "rounded-lg px-3 py-1 transition-colors flex items-center gap-1 " +
+                        (viewMode === "3d"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground")
+                      }
+                    >
+                      3D
+                      {!hasEnoughCache && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" title="Caching tiles for fast 3D..." />
+                      )}
+                      {hasEnoughCache && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-green-500" title="3D ready - instant loading!" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9 rounded-xl"
+                    title={mapMode === "dark" ? "Switch to light map" : "Switch to dark map"}
+                    onClick={() => setMapMode((m) => (m === "dark" ? "light" : "dark"))}
+                  >
+                    {mapMode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl" title="Fit all buses"
+                    onClick={fitAll}>
+                    <Crosshair className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9 rounded-xl"
+                    title="Reset view"
+                    onClick={() => map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2)}
+                  >
+                    <Compass className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9 rounded-xl"
+                    title="Hide map controls"
+                    onClick={() => setControlsVisible(false)}
+                  >
+                    <EyeOff className="h-4 w-4" />
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                title="Show map controls"
+                onClick={() => setControlsVisible(true)}
+                className="glass grid h-9 w-9 place-items-center rounded-xl text-muted-foreground hover:text-foreground transition-colors"
               >
-                {mapMode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </Button>
-              <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl" title="Fit all buses"
-                onClick={fitAll}>
-                <Crosshair className="h-4 w-4" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-9 w-9 rounded-xl"
-                title="Reset view"
-                onClick={() => map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2)}
-              >
-                <Compass className="h-4 w-4" />
-              </Button>
-            </div>
+                <Eye className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
         {/* Selected bus tracking tag */}
