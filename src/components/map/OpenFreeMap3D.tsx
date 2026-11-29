@@ -404,6 +404,9 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
         customAttribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://openfreemap.org">OpenFreeMap</a>',
       },
+      // Disable the web worker to avoid Vite dev-server URL resolution failures.
+      // See: https://github.com/maplibre/maplibre-gl-js/issues/4704
+      worker: false,
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
