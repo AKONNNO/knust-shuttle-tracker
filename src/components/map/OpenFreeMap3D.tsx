@@ -373,13 +373,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   }, []);
 
   // Cache visible tiles on mount and map interactions
-  useEffect(() => {
-
-    return () => {
-      mounted = false;
-      cancelCacheRef.current?.();
-    };
-  }, []);
+  // (The actual caching is triggered from the map's 'load' event)
 
   // Create the MapLibre map once (mount-only).
   useEffect(() => {
