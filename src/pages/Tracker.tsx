@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
-import { Compass, Crosshair, Bus as BusIcon, Route, LoaderCircle, Moon, Sun } from "lucide-react";
+import { Compass, Crosshair, Bus as BusIcon, Route, LoaderCircle, Moon, Sun, Box, RefreshCcw } from "lucide-react";
 import { useLiveBuses } from "@/hooks/useLiveBuses";
 import { useRoutes } from "@/hooks/useRoutes";
 import { useStops } from "@/hooks/useStops";
@@ -402,6 +402,21 @@ export default function Tracker() {
               {/* Live bus markers (interpolated + heading-aware) */}
               {map && <BusLayer map={map} locations={locations} offline={offline} />}
             </>
+          )}
+
+          {/* Notice while the R3F fallback 3D scene is active */}
+          {viewMode === "3d" && r3fFallback && (
+            <div className="absolute top-2.5 left-2.5 z-[1000] glass rounded-full pl-2.5 pr-2 py-1.5 flex items-center gap-2 text-[11px] font-bold">
+              <Box className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+              <span className="text-muted-foreground">Vector 3D unavailable — showing backup 3D view</span>
+              <button
+                onClick={() => setR3fFallback(false)}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-primary hover:bg-primary/25 transition-colors"
+              >
+                <RefreshCcw className="h-3 w-3" />
+                Retry
+              </button>
+            </div>
           )}
 
           {/* Controls */}
