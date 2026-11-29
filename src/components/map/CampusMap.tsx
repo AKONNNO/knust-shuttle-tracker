@@ -168,7 +168,12 @@ export function CampusMap({
     // Notify immediately so consumers can add their layers right away (we
     // don't depend on tile fetch completing).
     onReadyRef.current(map);
-    requestAnimationFrame(() => map.invalidateSize());
+    // Defer invalidateSize until after the map's panes are fully initialized.
+    // Calling it before _leaflet_pos exists throws "Cannot read _leaflet_pos".
+    map.once("load", () => {
+      const el = map.getContainer();
+      if (el && el.clientWidth === 0) map.invalidateSize();
+    });
 
     return () => {
       map.remove();
