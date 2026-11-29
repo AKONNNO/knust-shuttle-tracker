@@ -19,7 +19,6 @@ interface BusMarkerSet {
   rotEl: HTMLElement | null;
   markerEl: HTMLElement | null;
   occupancy: string | null;
-  posSet: boolean; // true once the marker's initial position has been set
 }
 
 /** Glow colour the marker halo by driver-reported fullness. */
@@ -130,7 +129,6 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
             markerEl: marker.getElement() ?? null,
             rotEl: marker.getElement()?.querySelector<HTMLElement>("[data-bus-rotate]") ?? null,
             occupancy: loc.occupancy ?? null,
-            posSet: false,
           };
         }
       }
@@ -149,25 +147,11 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
           continue;
         }
 
-        // Only attempt setLatLng once Leaflet has fully initialized the marker's
-        // DOM position (indicated by _leaflet_pos being set on the icon element).
-        // This prevents the "Cannot read _leaflet_pos" crash on first frames.
-        if (m.posSet) {
-          const iconEl = m.marker.getElement();
-          if (iconEl && !(iconEl as HTMLElement & { _leaflet_pos?: unknown })._leaflet_pos) {
-            continue;
-          }
-        }
-
         try {
           m.marker.setLatLng([pos.lat, pos.lng]);
           m.glow.setLatLng([pos.lat, pos.lng]);
-          m.posSet = true;
         } catch {
-          // If setLatLng fails, remove the marker so the next spawn cycle
-          // recreates it cleanly. This handles the edge case where Leaflet's
-          // internal state gets out of sync (e.g. 2D/3D map switch).
-          m.posSet = false;
+          // Markers became invalid (e.g., map was removed during 2D/3D switch)
           try { m.marker.remove(); } catch { /* ignore */ }
           try { m.glow.remove(); } catch { /* ignore */ }
           delete markers[id];

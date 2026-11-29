@@ -168,12 +168,11 @@ export function CampusMap({
     // Notify immediately so consumers can add their layers right away (we
     // don't depend on tile fetch completing).
     onReadyRef.current(map);
-    // Defer invalidateSize until after the map's panes are fully initialized.
-    // Calling it before _leaflet_pos exists throws "Cannot read _leaflet_pos".
-    map.once("load", () => {
-      const el = map.getContainer();
-      if (el && el.clientWidth === 0) map.invalidateSize();
-    });
+    // Defer invalidateSize by one tick so Leaflet has time to initialize
+    // its internal panes (creating _leaflet_pos) before invalidateSize reads it.
+    setTimeout(() => {
+      try { map.invalidateSize(); } catch { /* ignore */ }
+    }, 0);
 
     return () => {
       map.remove();
