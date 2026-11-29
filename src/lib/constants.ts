@@ -14,6 +14,18 @@ export const CAMPUS_BOUNDS: [[number, number], [number, number]] = [
   [-1.535, 6.705],
 ];
 
+/**
+ * Core campus AOI for the 3D OSM block map: a ~1.5 × 1.5 km box centred on
+ * CAMPUS_CENTER. Formatted as [minLon, minLat, maxLon, maxLat] (Overpass
+ * bbox ordering).
+ */
+export const CORE_CAMPUS_BBOX: [number, number, number, number] = [
+  -1.5875,
+  6.6665,
+  -1.5557,
+  6.6825,
+];
+
 export const DEFAULT_ZOOM = 15.3;
 export const DEFAULT_MIN_ZOOM = 14;
 export const DEFAULT_MAX_ZOOM = 18.5;
