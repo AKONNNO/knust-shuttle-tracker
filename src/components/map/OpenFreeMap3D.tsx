@@ -256,10 +256,6 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
-    // Disable MapLibre worker in Vite dev to avoid worker loading failures.
-    // @ts-expect-error - workerUrl not in types but exists at runtime
-    maplibregl.workerUrl = undefined;
-
     const map = new maplibregl.Map({
       container,
       style: propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE,
