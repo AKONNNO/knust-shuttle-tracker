@@ -20,29 +20,50 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function putInCache(request, response) {
+  if (response && response.ok) {
+    const cache = await caches.open(CACHE);
+    await cache.put(request, response.clone()).catch(() => {});
+  }
+  return response;
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin)) return;
   // Skip API calls — never serve stale JSON.
   if (request.url.includes("/api/")) return;
-  // Only navigation requests may end up as HTML — otherwise the SPA fallback
-  // (index.html) gets cached under asset URLs (e.g. the MapLibre worker) and
-  // poisons the cache with text/html.
-  const isNavigation = request.mode === "navigate";
+
+  // Page navigations: network-first so every deploy is picked up immediately.
+  // The cached shell is only used when offline.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((res) => putInCache(request, res))
+        .catch(() => caches.match("/index.html"))
+    );
+    return;
+  }
+
+  // Content-hashed build assets are immutable: cache-first is safe and fast.
+  if (new URL(request.url).pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request)
+            .then((res) => putInCache(request, res))
+            .catch(() => new Response("", { status: 503 }))
+      )
+    );
+    return;
+  }
+
+  // Everything else (icons, manifest, …): network-first, cache fallback.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((res) => {
-          const isHtml = (res.headers.get("content-type") || "").includes("text/html");
-          if (res && res.ok && (isNavigation || !isHtml)) {
-            const clone = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => cached || caches.match("/index.html"));
-      return cached || network;
-    })
+    fetch(request)
+      .then((res) => putInCache(request, res))
+      .catch(() => caches.match(request))
   );
 });
 

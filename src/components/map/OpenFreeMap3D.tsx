@@ -438,20 +438,25 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       propsRef.current.onFatalError?.();
     };
 
-    // Handle style fetch errors (network failure, tile server down, worker load failure)
+    // Handle style fetch errors (network failure, tile server down, worker load failure).
+    // Only genuine engine failures (WebGL/worker) are fatal, i.e. swap to the
+    // R3F fallback scene. Transient network/tile errors are common on a cold
+    // production network and are recoverable, so they only surface the inline
+    // retry overlay instead of permanently replacing this view.
     map.on("error", (e) => {
       // Only surface the error if we haven't already loaded successfully
-      if (mapRef.current && !map.loaded()) {
-        const msg = e.error?.message ?? "";
-        if (msg.includes("WebGL") || msg.includes("webgl")) {
-          fail("WebGL is not available. Your browser or device may not support 3D maps.");
-        } else if (msg.includes("Worker")) {
-          fail("The 3D map engine failed to start in this browser.");
-        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to")) {
-          fail("Could not reach the map server. Check your internet connection.");
-        } else {
-          fail("Failed to load the 3D map. Please try again.");
-        }
+      if (!mapRef.current || map.loaded()) return;
+      const msg = e.error?.message ?? "";
+      if (msg.includes("WebGL") || msg.includes("webgl")) {
+        fail("WebGL is not available. Your browser or device may not support 3D maps.");
+      } else if (msg.includes("Worker")) {
+        fail("The 3D map engine failed to start in this browser.");
+      } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to")) {
+        setLoadError("Could not reach the map server. Check your internet connection.");
+        setIsLoading(false);
+      } else {
+        setLoadError("Failed to load the 3D map. Please try again.");
+        setIsLoading(false);
       }
     });
 
