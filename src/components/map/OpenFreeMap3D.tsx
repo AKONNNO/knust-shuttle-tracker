@@ -437,7 +437,9 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
         const msg = e.error?.message ?? "";
         if (msg.includes("WebGL") || msg.includes("webgl")) {
           fail("WebGL is not available. Your browser or device may not support 3D maps.");
-        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to") || msg.includes("Worker")) {
+        } else if (msg.includes("Worker")) {
+          fail("The 3D map engine failed to start in this browser.");
+        } else if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to")) {
           fail("Could not reach the map server. Check your internet connection.");
         } else {
           fail("Failed to load the 3D map. Please try again.");
