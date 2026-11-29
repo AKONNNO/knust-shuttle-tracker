@@ -73,8 +73,17 @@ export function useOsmBuildings() {
   return useQuery({
     queryKey: ["osm-buildings", CORE_BBOX_KEY],
     queryFn: async (): Promise<OsmDataSet> => {
-      // First, try to load from IndexedDB cache (instant)
-      const { getCachedBuildings, cacheBuildings } = await import("@/lib/buildingsCache");
+          // First, try to load from IndexedDB cache (instant)
+          let getCachedBuildings: () => Promise<unknown | null>;
+          let cacheBuildings: (data: unknown) => Promise<void>;
+          try {
+            const mod = await import("@/lib/buildingsCache");
+            getCachedBuildings = mod.getCachedBuildings;
+            cacheBuildings = mod.cacheBuildings;
+          } catch {
+            // Module unavailable (e.g. HMR stale module) — skip caching and go straight to network
+            return fetchFromApi();
+          }
       const cached = await getCachedBuildings();
       
       if (cached && typeof cached === "object") {

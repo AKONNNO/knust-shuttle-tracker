@@ -377,7 +377,7 @@ export default function Tracker() {
           )}
 
           {/* Controls */}
-          <div className="absolute bottom-2.5 right-2.5 z-50 flex flex-col items-end gap-1.5">
+          <div className="absolute bottom-2.5 right-2.5 z-[1000] flex flex-col items-end gap-1.5">
             {/* Segmented 2D | 3D toggle */}
             <div className="glass rounded-2xl p-1.5">
               <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
