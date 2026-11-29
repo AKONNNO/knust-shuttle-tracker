@@ -34,7 +34,7 @@ export default defineConfig(() => ({
     format: "es",
   },
   optimizeDeps: {
-    exclude: ["maplibre-gl"],
+    include: ["maplibre-gl"],
   },
   plugins: [dyadTaggerSkipR3F(), react(), nitro()],
   resolve: {

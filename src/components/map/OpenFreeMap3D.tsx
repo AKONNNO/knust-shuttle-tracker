@@ -4,11 +4,22 @@
 // contributors). We load the map pitched into 3D and add a `fill-extrusion`
 // layer so every building rises out of the ground, then overlay the live
 // transit (routes / stops / buses) as data-driven GeoJSON layers on top.
-import { useEffect, useRef } from "react";
+//
+// Tiles are cached locally using IndexedDB for offline support.
+import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
+import {
+  setupTileCaching,
+  setupStyleCaching,
+  precacheCampusTiles,
+  hasCachedTiles,
+  getCachedTileCount,
+  type CacheProgress,
+} from "@/lib/tileCache";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
+import { Download, CheckCircle, WifiOff } from "lucide-react";
 
 interface OpenFreeMap3DProps {
   mode: "light" | "dark";
@@ -246,10 +257,76 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const [cachingStatus, setCachingStatus] = useState<"idle" | "caching" | "done" | "error">("idle");
+  const [cacheProgress, setCacheProgress] = useState({ loaded: 0, total: 0 });
+  const [cachedCount, setCachedCount] = useState(0);
+  const [cleanupCaching, setCleanupCaching] = useState<(() => void) | null>(null);
 
   // Latest props through refs so callbacks can be re-bound without rebuilding.
   const propsRef = useRef(props);
   propsRef.current = props;
+
+  // Initialize tile caching on mount
+  useEffect(() => {
+    let mounted = true;
+
+    const initCaching = async () => {
+      // Check if we already have cached tiles
+      const alreadyCached = await hasCachedTiles();
+      const count = await getCachedTileCount();
+      if (mounted) {
+        setCachedCount(count);
+        if (count > 0) {
+          setCachingStatus("done");
+        }
+      }
+
+      if (!mounted) return;
+
+      // Set up fetch interceptors for caching
+      const cleanupTiles = setupTileCaching();
+      const cleanupStyles = setupStyleCaching();
+
+      if (mounted) {
+        setCleanupCaching(() => {
+          cleanupTiles();
+          cleanupStyles();
+        });
+      }
+
+      // If not already cached, start pre-caching in background
+      if (!alreadyCached || count < 50) {
+        if (mounted) setCachingStatus("caching");
+
+        const cacheProgressCallback: CacheProgress = {
+          onProgress: (loaded, total) => {
+            if (mounted) setCacheProgress({ loaded, total });
+          },
+          onComplete: () => {
+            if (mounted) {
+              setCachingStatus("done");
+              setCachedCount(loaded);
+            }
+          },
+          onError: () => {
+            if (mounted) setCachingStatus("error");
+          },
+        };
+
+        // Start caching in background (don't await)
+        precacheCampusTiles(cacheProgressCallback).then(({ cached }) => {
+          if (mounted) setCachedCount(cached);
+        });
+      }
+    };
+
+    initCaching();
+
+    return () => {
+      mounted = false;
+      cleanupCaching?.();
+    };
+  }, []);
 
   // Create the MapLibre map once (mount-only).
   useEffect(() => {
@@ -378,6 +455,55 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
+
+      {/* Caching status indicator */}
+      {cachingStatus === "caching" && (
+        <div className="absolute bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-72 z-10">
+          <div className="rounded-xl border border-border/80 bg-background/95 backdrop-blur-sm p-4 shadow-lg">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 grid place-items-center">
+                <Download className="h-5 w-5 text-primary animate-bounce" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold">Caching map tiles</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {cacheProgress.loaded} / {cacheProgress.total} tiles
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{
+                  width: `${cacheProgress.total > 0 ? (cacheProgress.loaded / cacheProgress.total) * 100 : 0}%`,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cachingStatus === "done" && cachedCount > 0 && (
+        <div className="absolute bottom-4 left-4 sm:left-auto sm:right-4 z-10">
+          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
+            <CheckCircle className="h-4 w-4 text-green-600" />
+            <span className="text-xs font-medium text-muted-foreground">
+              {cachedCount} tiles cached
+            </span>
+          </div>
+        </div>
+      )}
+
+      {cachingStatus === "error" && (
+        <div className="absolute bottom-4 left-4 sm:left-auto sm:right-4 z-10">
+          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
+            <WifiOff className="h-4 w-4 text-amber-600" />
+            <span className="text-xs font-medium text-muted-foreground">
+              Offline mode
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
