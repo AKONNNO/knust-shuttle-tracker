@@ -16,6 +16,7 @@ import {
   cacheViewportTiles,
   getCachedCount,
   getTile,
+  putTile,
   prefetchStyleAssets,
 } from "@/lib/tileCache";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
@@ -257,74 +258,95 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const [cachingStatus, setCachingStatus] = useState<"idle" | "caching" | "done" | "error">("idle");
-  const [cacheProgress, setCacheProgress] = useState({ loaded: 0, total: 0 });
   const [cachedCount, setCachedCount] = useState(0);
-  const [cleanupCaching, setCleanupCaching] = useState<(() => void) | null>(null);
+  const cancelCacheRef = useRef<(() => void) | null>(null);
 
   // Latest props through refs so callbacks can be re-bound without rebuilding.
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  // Initialize tile caching on mount
+  // Fast viewport-based tile caching
+  const cacheVisibleTiles = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !map.loaded()) return;
+
+    // Cancel any pending cache operations
+    cancelCacheRef.current?.();
+
+    // Get current viewport
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+    const size = map.getCanvas();
+
+    // Get tiles in viewport
+    const tiles = getViewportTiles(
+      [center.lng, center.lat],
+      zoom,
+      size.width,
+      size.height,
+      0.5 // Small buffer
+    );
+
+    // Cache tiles in background using requestIdleCallback
+    cancelCacheRef.current = cacheViewportTiles(tiles, () => {
+      // Update count on cache hits
+      getCachedCount().then(setCachedCount);
+    });
+  }, []);
+
+  // Set up fetch interceptor ONCE on mount
   useEffect(() => {
-    let mounted = true;
+    const originalFetch = window.fetch.bind(window);
 
-    const initCaching = async () => {
-      // Check if we already have cached tiles
-      const alreadyCached = await hasCachedTiles();
-      const count = await getCachedTileCount();
-      if (mounted) {
-        setCachedCount(count);
-        if (count > 0) {
-          setCachingStatus("done");
+    const interceptor = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+
+      if (!url.includes("tiles.openfreemap.org")) {
+        return originalFetch(input, init);
+      }
+
+      // Check cache first (fast, synchronous-ish)
+      const cached = await getTile(url);
+      if (cached) {
+        return new Response(cached, {
+          status: 200,
+          headers: { "Content-Type": "application/x-protobuf" },
+        });
+      }
+
+      // Not cached, fetch and cache in background
+      try {
+        const res = await originalFetch(input, init);
+        if (res.ok) {
+          const data = await res.clone().arrayBuffer();
+          // Cache asynchronously (non-blocking)
+          const z = parseInt(url.split("/")[5]) || 0;
+          putTile(url, data, z).then(() => {
+            getCachedCount().then(setCachedCount);
+          });
         }
-      }
-
-      if (!mounted) return;
-
-      // Set up fetch interceptors for caching
-      const cleanupTiles = setupTileCaching();
-      const cleanupStyles = setupStyleCaching();
-
-      if (mounted) {
-        setCleanupCaching(() => {
-          cleanupTiles();
-          cleanupStyles();
-        });
-      }
-
-      // If not already cached, start pre-caching in background
-      if (!alreadyCached || count < 50) {
-        if (mounted) setCachingStatus("caching");
-
-        const cacheProgressCallback: CacheProgress = {
-          onProgress: (loaded, total) => {
-            if (mounted) setCacheProgress({ loaded, total });
-          },
-          onComplete: () => {
-            if (mounted) {
-              setCachingStatus("done");
-              setCachedCount(loaded);
-            }
-          },
-          onError: () => {
-            if (mounted) setCachingStatus("error");
-          },
-        };
-
-        // Start caching in background (don't await)
-        precacheCampusTiles(cacheProgressCallback).then(({ cached }) => {
-          if (mounted) setCachedCount(cached);
-        });
+        return res;
+      } catch {
+        return new Response(new ArrayBuffer(0), { status: 503 });
       }
     };
 
-    initCaching();
+    window.fetch = interceptor;
+
+    // Get initial cached count
+    getCachedCount().then(setCachedCount);
+
+    return () => {
+      window.fetch = originalFetch;
+    };
+  }, []);
+
+  // Cache visible tiles on mount and map interactions
+  useEffect(() => {
 
     return () => {
       mounted = false;
-      cleanupCaching?.();
+      cancelCacheRef.current?.();
     };
   }, []);
 
@@ -362,7 +384,20 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       ensureLayers(map);
       addBuildings3D(map, propsRef.current.mode);
       hydrate(map);
+      // Start caching visible tiles immediately
+      cacheVisibleTiles();
+      // Prefetch style assets
+      prefetchStyleAssets(propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE);
     });
+
+    // Cache tiles as user pans/zooms (debounced)
+    let cacheTimeout: ReturnType<typeof setTimeout>;
+    const onMapMove = () => {
+      clearTimeout(cacheTimeout);
+      cacheTimeout = setTimeout(cacheVisibleTiles, 150);
+    };
+    map.on("moveend", onMapMove);
+    map.on("zoomend", onMapMove);
 
     // Selection + fly-to helpers.
     map.on("click", "buses-dot", (e) => {
@@ -386,11 +421,14 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
 
     return () => {
       ro.disconnect();
+      map.off("moveend", onMapMove);
+      map.off("zoomend", onMapMove);
+      cancelCacheRef.current?.();
       map.remove();
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cacheVisibleTiles]);
 
   // Swap data into the shared sources (cheap, no layer rebuild).
   function hydrate(map: maplibregl.Map) {
@@ -456,50 +494,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Caching status indicator */}
-      {cachingStatus === "caching" && (
-        <div className="absolute bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-72 z-10">
-          <div className="rounded-xl border border-border/80 bg-background/95 backdrop-blur-sm p-4 shadow-lg">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 grid place-items-center">
-                <Download className="h-5 w-5 text-primary animate-bounce" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">Caching map tiles</p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {cacheProgress.loaded} / {cacheProgress.total} tiles
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
-                style={{
-                  width: `${cacheProgress.total > 0 ? (cacheProgress.loaded / cacheProgress.total) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {cachingStatus === "done" && cachedCount > 0 && (
+      {/* Cached tiles indicator */}
+      {cachedCount > 0 && (
         <div className="absolute bottom-4 left-4 sm:left-auto sm:right-4 z-10">
-          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
-            <CheckCircle className="h-4 w-4 text-green-600" />
+          <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
+            <Database className="h-3.5 w-3.5 text-green-600" />
             <span className="text-xs font-medium text-muted-foreground">
-              {cachedCount} tiles cached
-            </span>
-          </div>
-        </div>
-      )}
-
-      {cachingStatus === "error" && (
-        <div className="absolute bottom-4 left-4 sm:left-auto sm:right-4 z-10">
-          <div className="flex items-center gap-2 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-sm">
-            <WifiOff className="h-4 w-4 text-amber-600" />
-            <span className="text-xs font-medium text-muted-foreground">
-              Offline mode
+              {cachedCount}
             </span>
           </div>
         </div>
