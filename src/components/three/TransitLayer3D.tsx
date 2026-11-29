@@ -83,12 +83,12 @@ function BusMarker({
       {/* wheels */}
       {[-1.7, 1.7].map((z) => (
         <group key={z} position={[0, -0.55, z]}>
-          <mesh position={[-1.5, 0, 0]}>
-            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} rotation={[0, 0, Math.PI / 2]} />
+          <mesh position={[-1.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} />
             <meshStandardMaterial color="#222" />
           </mesh>
-          <mesh position={[1.5, 0, 0]}>
-            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} rotation={[0, 0, Math.PI / 2]} />
+          <mesh position={[1.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} />
             <meshStandardMaterial color="#222" />
           </mesh>
         </group>
@@ -192,7 +192,7 @@ export function TransitLayer3D({
           </mesh>
           {s.selected && (
             <sprite position={[0, 2.2, 0]} scale={[3.4, 3.4, 1]}>
-              <spriteMaterial map={usePinTexture(accent)} transparent depthWrite={false} />
+              <spriteMaterial map={getPinTexture(accent)} transparent depthWrite={false} />
             </sprite>
           )}
         </group>
@@ -219,7 +219,7 @@ export function TransitLayer3D({
 
 // Cache a tiny pin sprite texture to highlight the selected stop.
 let pinTexture: THREE.Texture | null = null;
-function usePinTexture(color: string): THREE.Texture {
+function getPinTexture(color: string): THREE.Texture {
   if (!pinTexture) {
     const canvas = document.createElement("canvas");
     canvas.width = 64;

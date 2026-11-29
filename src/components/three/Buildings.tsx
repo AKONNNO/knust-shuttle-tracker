@@ -18,6 +18,13 @@ import {
 import type { OsmDataSet } from "@/lib/osm/types";
 import { SCENE_PALETTE } from "./tracker-3d";
 
+// three-mesh-bvh ships these as prototype-method-style extensions; install
+// them once per its docs so geometry.computeBoundsTree()/disposeBoundsTree()
+// exist and meshes raycast against the BVH.
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
 interface BuildingsProps {
   data: OsmDataSet;
   mode: "light" | "dark";
@@ -60,15 +67,14 @@ export function Buildings({
     out.geometry.computeBoundsTree();
   }, [out]);
 
-  // Lifecycle: restart rise + rebuild raycast when geometry changes, dispose
-  // the previous geometry to free GPU memory.
+  // Lifecycle: restart rise animation when geometry changes, dispose the
+  // previous geometry (and its BVH) to free GPU memory.
   useEffect(() => {
     if (!out) return;
-    if (meshRef.current) meshRef.current.raycast = acceleratedRaycast;
     startedAt.current = null;
     riseUniform.current.value = 0;
     return () => {
-      disposeBoundsTree(out.geometry);
+      out.geometry.disposeBoundsTree();
       disposeBuildingGeometry(out);
     };
   }, [out]);
