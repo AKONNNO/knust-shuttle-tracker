@@ -5,9 +5,13 @@ import {
   Route,
   Bus,
   UserRound,
+  BarChart3,
+  Megaphone,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { OverviewTab } from "@/components/admin/OverviewTab";
+import { AnalyticsTab } from "@/components/admin/AnalyticsTab";
+import { AnnouncementsTab } from "@/components/admin/AnnouncementsTab";
 import { StopsTab } from "@/components/admin/StopsTab";
 import { RoutesTab } from "@/components/admin/RoutesTab";
 import { BusesTab } from "@/components/admin/BusesTab";
@@ -15,6 +19,8 @@ import { DriversTab } from "@/components/admin/DriversTab";
 
 const TABS = [
   { value: "overview", label: "Overview", icon: LayoutDashboard },
+  { value: "analytics", label: "Analytics", icon: BarChart3 },
+  { value: "announcements", label: "Announce", icon: Megaphone },
   { value: "stops", label: "Stops", icon: MapPin },
   { value: "routes", label: "Routes", icon: Route },
   { value: "buses", label: "Shuttles", icon: Bus },
@@ -41,6 +47,12 @@ export default function Admin() {
 
       <TabsContent value="overview">
         <OverviewTab onGo={setTab} />
+      </TabsContent>
+      <TabsContent value="analytics">
+        <AnalyticsTab />
+      </TabsContent>
+      <TabsContent value="announcements">
+        <AnnouncementsTab />
       </TabsContent>
       <TabsContent value="stops">
         <StopsTab />

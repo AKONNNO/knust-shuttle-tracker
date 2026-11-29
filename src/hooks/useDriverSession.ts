@@ -2,9 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useGeolocation } from "@/hooks/useGeolocation";
-import type { Bus, Trip } from "@/lib/types";
-import { DRIVER_LOCATION_INTERVAL_MS } from "@/lib/constants";
-import { haversineMeters } from "@/lib/geo";
+import type { Bus, LineGeometry, Stop, Trip, TriPoint } from "@/lib/types";
+import {
+  DRIVER_LOCATION_INTERVAL_MS,
+  FINAL_STOP_RADIUS_M,
+  LOOP_WRAP_HYSTERESIS_M,
+} from "@/lib/constants";
+import {
+  haversineMeters,
+  lineToPoints,
+  projectOnPolyline,
+  routeTravelDistance,
+  totalLineLength,
+} from "@/lib/geo";
 
 interface DriverSessionState {
   /** The bus assigned to this driver (first active match). */
@@ -15,6 +25,16 @@ interface DriverSessionState {
   cumulativeMeters: number;
   tripSeconds: number;
   wakeLockActive: boolean;
+  /** Metres travelled along the route polyline since the lap began. */
+  routeProgressM: number;
+  /** Length of the route polyline (loop length / one-way span). */
+  routeTotalM: number;
+  /** Completed loops of a loop route (0 on one-way routes). */
+  routeLaps: number;
+  /** One-way routes only: whether the shuttle is within the final-stop radius. */
+  nearFinalStop: boolean;
+  /** One-way routes only: metres remaining along the route to the last stop. */
+  remainingToFinalM: number;
   loading: boolean;
   startTrip: () => Promise<void>;
   endTrip: () => Promise<void>;
@@ -30,6 +50,11 @@ export function useDriverSession(): DriverSessionState {
   const [cumulativeMeters, setCumulativeMeters] = useState(0);
   const [tripSeconds, setTripSeconds] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [routeProgressM, setRouteProgressM] = useState(0);
+  const [routeTotalM, setRouteTotalM] = useState(0);
+  const [routeLaps, setRouteLaps] = useState(0);
+  const [nearFinalStop, setNearFinalStop] = useState(false);
+  const [remainingToFinalM, setRemainingToFinalM] = useState(0);
 
   const { position, error: gpsError } = useGeolocation(true);
 
@@ -40,6 +65,23 @@ export function useDriverSession(): DriverSessionState {
   const lastPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastPushRef = useRef(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const routeLineRef = useRef<TriPoint[]>([]);
+  const routeStopsRef = useRef<Stop[]>([]);
+  const isLoopRef = useRef(false);
+  const prevAlongRef = useRef<number | null>(null);
+  const wrapCountRef = useRef(0);
+  const finalAlertedRef = useRef(false);
+
+  const resetRouteProgress = () => {
+    setRouteProgressM(0);
+    setRouteTotalM(0);
+    setRouteLaps(0);
+    setNearFinalStop(false);
+    setRemainingToFinalM(0);
+    prevAlongRef.current = null;
+    wrapCountRef.current = 0;
+    finalAlertedRef.current = false;
+  };
 
   const refresh = useCallback(async () => {
     if (!user?.id) return;
@@ -75,12 +117,42 @@ export function useDriverSession(): DriverSessionState {
       setCumulativeMeters(0);
       metersRef.current = 0;
       lastPosRef.current = null;
+      resetRouteProgress();
     }
   }, [user?.id]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Load the assigned route's geometry + ordered stops for progress/completion math.
+  useEffect(() => {
+    if (!myBus?.route_id) {
+      routeLineRef.current = [];
+      routeStopsRef.current = [];
+      isLoopRef.current = false;
+      return;
+    }
+    supabase
+      .from("routes")
+      .select("id, is_loop, geometry, route_stops(stop_id, position, stops(*))")
+      .eq("id", myBus.route_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        const route = data as unknown as {
+          is_loop: boolean;
+          geometry: LineGeometry | null;
+          route_stops: Array<{ position: number; stops: Stop | null }> | null;
+        } | null;
+        if (!route) return;
+        isLoopRef.current = !!route.is_loop;
+        routeLineRef.current = lineToPoints(route.geometry);
+        routeStopsRef.current = [...(route.route_stops ?? [])]
+          .sort((a, b) => a.position - b.position)
+          .map((rs) => rs.stops)
+          .filter((s): s is Stop => !!s);
+      });
+  }, [myBus?.id]);
 
   // Wake lock: hold the screen on while a trip is live.
   useEffect(() => {
@@ -139,6 +211,44 @@ export function useDriverSession(): DriverSessionState {
     }
     lastPosRef.current = { lat: position.lat, lng: position.lng };
 
+    // Route progress — where the shuttle is along its line, plus completion signals.
+    const line = routeLineRef.current;
+    if (line.length >= 2) {
+      const prog = projectOnPolyline(position, line);
+      if (prog) {
+        const total = totalLineLength(line);
+        const along = prog.alongDistance;
+        setRouteTotalM(Math.round(total));
+        setRouteProgressM(Math.round(along));
+
+        if (isLoopRef.current) {
+          // Crossing back past the loop start counts as one completed lap.
+          if (prevAlongRef.current != null && along < prevAlongRef.current - LOOP_WRAP_HYSTERESIS_M) {
+            wrapCountRef.current += 1;
+          }
+          prevAlongRef.current = along;
+          setRouteLaps(wrapCountRef.current);
+        } else {
+          const lastStop = routeStopsRef.current[routeStopsRef.current.length - 1];
+          if (lastStop) {
+            const travel = routeTravelDistance(position, lastStop, line, false);
+            const remaining = travel ? travel.remainingM : Math.max(0, total - along);
+            setRemainingToFinalM(Math.round(remaining));
+            const near = remaining <= FINAL_STOP_RADIUS_M;
+            setNearFinalStop(near);
+            if (near && !finalAlertedRef.current) {
+              finalAlertedRef.current = true;
+              if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+                navigator.vibrate([200, 100, 200]);
+              }
+            } else if (!near) {
+              finalAlertedRef.current = false;
+            }
+          }
+        }
+      }
+    }
+
     if (now - lastPushRef.current < DRIVER_LOCATION_INTERVAL_MS) return;
     lastPushRef.current = now;
 
@@ -182,6 +292,9 @@ export function useDriverSession(): DriverSessionState {
     setActiveTrip((data ?? null) as Trip | null);
     tripRef.current = (data ?? null) as Trip | null;
     lastPushRef.current = 0;
+    prevAlongRef.current = null;
+    wrapCountRef.current = 0;
+    finalAlertedRef.current = false;
   };
 
   const endTrip = async () => {
@@ -195,6 +308,7 @@ export function useDriverSession(): DriverSessionState {
     setActiveTrip(null);
     tripRef.current = null;
     lastPosRef.current = null;
+    resetRouteProgress();
   };
 
   return {
@@ -205,6 +319,11 @@ export function useDriverSession(): DriverSessionState {
     cumulativeMeters,
     tripSeconds,
     wakeLockActive,
+    routeProgressM,
+    routeTotalM,
+    routeLaps,
+    nearFinalStop,
+    remainingToFinalM,
     loading,
     startTrip,
     endTrip,

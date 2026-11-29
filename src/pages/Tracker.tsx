@@ -8,12 +8,23 @@ import { useGeolocation } from "@/hooks/useGeolocation";
 import { useCommentCounts } from "@/hooks/useCommentCounts";
 import { CampusMap, type MapMode } from "@/components/map/CampusMap";
 import { BusLayer } from "@/components/map/BusLayer";
+import { Campus3DScene } from "@/components/three/Campus3DScene";
+import {
+  getInitialTrackerView,
+  TRACKER_VIEW_KEY,
+  type TrackerView,
+} from "@/components/three/tracker-3d";
 import { addRouteLayers, addStopLayers, updateRoutes, updateStops } from "@/components/map/mapLayers";
 import { addOrUpdateSource, routeFeatures } from "@/components/map/sources";
 import { RouteFilter } from "@/components/tracker/RouteFilter";
+import { StopSearchCommand } from "@/components/tracker/StopSearchCommand";
 import { BusCard, type BusEtaInfo } from "@/components/tracker/BusCard";
 import { NearestStopCard } from "@/components/tracker/NearestStopCard";
 import { StopArrivals } from "@/components/tracker/StopArrivals";
+import { WatchStopCard } from "@/components/tracker/WatchStopCard";
+import { SavedStopsPanel } from "@/components/tracker/SavedStopsPanel";
+import { AnnouncementBanner } from "@/components/tracker/AnnouncementBanner";
+import { TripPlanner } from "@/components/tracker/TripPlanner";
 import { RideCommentsCard } from "@/components/tracker/RideCommentsCard";
 import { routeColor } from "@/lib/routeColors";
 import type { LiveBusWithStops, Stop } from "@/lib/types";
@@ -81,12 +92,18 @@ export default function Tracker() {
   const [mapMode, setMapMode] = useState<MapMode>(() =>
     localStorage.getItem("map-mode") === "dark" ? "dark" : "light"
   );
+  const [viewMode, setViewMode] = useState<TrackerView>(() => getInitialTrackerView());
   const boundsAppliedRef = useRef(false);
 
   // Remember the user's preferred map look across visits.
   useEffect(() => {
     localStorage.setItem("map-mode", mapMode);
   }, [mapMode]);
+
+  // Persist the 2D/3D choice.
+  useEffect(() => {
+    localStorage.setItem(TRACKER_VIEW_KEY, viewMode);
+  }, [viewMode]);
 
   const colorFor = useMemo(() => {
     const m: Record<string, string> = {};
@@ -269,6 +286,8 @@ export default function Tracker() {
 
   return (
     <div className="space-y-4">
+      <AnnouncementBanner />
+
       {/* Page header: title + route selector (always visible above the map) */}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -286,8 +305,18 @@ export default function Tracker() {
             {liveCount} bus{liveCount === 1 ? "" : "es"} live
           </div>
         </div>
-        <div className="mt-3">
-          <RouteFilter routes={routes} selected={selectedRoute} colorFor={colorFor} onChange={setSelectedRoute} />
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <RouteFilter routes={routes} selected={selectedRoute} colorFor={colorFor} onChange={setSelectedRoute} />
+          </div>
+          <StopSearchCommand
+            stops={stops}
+            routes={routes}
+            colorFor={colorFor}
+            map={map}
+            onSelectStop={setSelectedStop}
+            onSelectRoute={setSelectedRoute}
+          />
         </div>
       </div>
 
@@ -348,7 +377,13 @@ export default function Tracker() {
       <div className="mt-4 lg:mt-0 space-y-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1 scrollbar-none">
         <NearestStopCard stops={stops} routeNamesByStop={routesByStop} />
 
+        <SavedStopsPanel buses={busesWithStops} offline={offline} />
+
+        <TripPlanner routes={routes} buses={busesWithStops} stops={stops} offline={offline} colorFor={colorFor} />
+
         <StopArrivals stop={arrivalsStop} buses={busesWithStops} colorFor={colorFor} offline={offline} />
+
+        {arrivalsStop && <WatchStopCard stop={arrivalsStop} />}
 
         {selectedBusObj && selectedBusObj.bus_locations && (
           <div className="rounded-2xl border border-primary/25 bg-card p-4 shadow-sm">

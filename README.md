@@ -5,12 +5,17 @@ Leaflet, Supabase (auth + Postgres + realtime), and a Nitro server layer.
 
 Three role-based apps share one platform:
 
-- **Student** (`/tracker`) — live moving-shuttle map, arrival ETAs, nearest-stop
-  walk distance.
-- **Driver** (`/driver`) — pick an assigned shuttle, start a trip, and broadcast
-  your live location to every tracker viewer.
-- **Admin** (`/admin`) — manage stops, draw & road-snap routes, assign shuttles
-  and drivers, create driver accounts, and set roles.
+- **Student** (`/tracker`) — live moving-shuttle map with arrival ETAs, nearest
+  stop, saved stops with push alerts, ride comments, a trip planner, service
+  announcements, and a ⌘K/⌃K (Ctrl+K) stop & route search.
+- **Driver** (`/driver`) — pick an assigned shuttle, start a trip, broadcast live
+  location + busyness, and get an in-app "+ vibration" alert when the final stop
+  is coming up (with automatic lap counting on loop routes).
+- **Admin** (`/admin`) — people & roles, stops, routes with road-snapping,
+  shuttles, announcements, and fleet analytics.
+
+The tracker is also installable as a **PWA** and supports **web push**
+notifications so students can get alerted when their shuttle is approaching.
 
 ## Tech stack
 
@@ -20,7 +25,8 @@ Three role-based apps share one platform:
 | Styling     | Tailwind CSS + shadcn/ui                                      |
 | Map         | Leaflet with OpenFreeMap raster tiles (optional `VITE_MAP_TILE_URL`)  |
 | Backend     | Supabase (Postgres + Auth + Realtime) + Nitro server routes   |
-| Edge funcs  | Supabase Edge Functions (admin-only user ops)                 |
+| Edge funcs  | Supabase Edge Functions (user ops, roles, push delivery)      |
+| Push/PWA    | Web Push (VAPID) + a small service worker + web manifest       |
 
 ## Getting started
 
@@ -36,16 +42,22 @@ Supabase project. To override, copy `.env.example` to `.env` (see below).
 
 See `.env.example`. All are optional:
 
-| Variable                 | Purpose                                                        |
-| ------------------------ | -------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`      | Supabase project URL (browser-safe)                            |
-| `VITE_SUPABASE_ANON_KEY` | Supabase publishable key (browser-safe)                        |
-| `VITE_MAP_TILE_URL`      | Optional raster tile URL template to replace the OpenFreeMap basemap |
+| Variable                   | Purpose                                                        |
+| -------------------------- | -------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`        | Supabase project URL (browser-safe)                            |
+| `VITE_SUPABASE_ANON_KEY`   | Supabase publishable key (browser-safe)                        |
+| `VITE_MAP_TILE_URL`        | Optional raster tile URL template to replace the OpenFreeMap basemap |
+| `SUPABASE_URL`             | Server-only (Nitro + edges): Supabase project URL              |
+| `SUPABASE_SERVICE_ROLE_KEY`| Server-only secret client for backend writes                    |
+| `NITRO_CRON_SECRET`        | Guards the saved-stop notification cron (Nitro layer)           |
+| `VAPID_PUBLIC_KEY`         | Web-push public key (optional — a keypair is generated & persisted in `app_settings` on first use) |
+| `VAPID_PRIVATE_KEY`        | Web-push private key (server-only)                              |
+| `VAPID_SUBJECT`            | Web-push contact, default `mailto:ops@knustshuttle.app`         |
 
-> Secrets (`service_role`, DB URL) **never** live in the client bundle. They are
-> only used inside Edge Functions, which ship pre-configured with
-> `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and
-> `SUPABASE_DB_URL`.
+> Secrets (`service_role`, DB URL, VAPID private key) **never** live in the
+> client bundle. They are only used inside the Nitro server layer and Edge
+> Functions, which run pre-configured with `SUPABASE_URL`,
+> `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_DB_URL`.
 
 ## Auth & routing
 
@@ -65,14 +77,22 @@ The first account ever created becomes the **admin** by default — the
 
 1. **People** — create a driver (name + email + temp password) or flip any
    user's role via the dropdown. Password resets email a recovery link.
+   (Search the list by name/email.)
 2. **Stops** — add stops by clicking the map (or your GPS location), rename,
-   move, delete.
+   move, delete. Search available too.
 3. **Routes** — draw a path on the map, click **Snap to roads**
    (`POST /api/snap-route`, OSRM), then order the stops the bus visits.
 4. **Shuttles** — add buses, link them to a route and a driver, toggle live
    visibility.
 5. **Overview** — fleet health: shuttles, live-now, routes, stops, drivers,
    and trips today.
+6. **Announce** — publish service announcements shown on the tracker and driver
+   console.
+7. **Analytics** — historical activity (rides, comments, trips) for planning.
+
+Adjacent capabilities: drivers broadcast live location + busyness while on a
+trip, and students can save stops for push alerts — all surfaced on the
+tracker's fleet overview.
 
 ## Backend notes
 
@@ -82,16 +102,22 @@ The first account ever created becomes the **admin** by default — the
   returns the snapped `LineString` + `distance_m`.
 - `POST /api/walk-distance` — straight-line walking distance from a point to a
   stop.
+- `GET /api/push/vapid-key` — returns the VAPID public key so the browser can
+  subscribe to push (generates + persists a keypair in `app_settings` if unset).
+- `POST /api/cron/notify-saved-stops` — scans watched stops vs. live buses and
+  delivers "shuttle approaching" web-push alerts (guarded by
+  `NITRO_CRON_SECRET`). Mirrors the `notify-saved-stops` edge function so the
+  preview works without extra secrets.
 - `GET /api/hello` — health/smoke test.
 
 Nitro is wired in `vite.config.ts` (`nitro()` last in plugins) and configured by
 `nitro.config.ts` (`serverDir: "./server"`). h3 helpers are imported from
-`nitro/h3`; `defineHandler`/`useRuntimeConfig` from `nitro`.
+`nitro/h3`; `defineHandler`/`useRuntimeConfig` from `nitro`. Server-only helpers
+live in `server/utils/` (`geo.ts`, `push.ts`).
 
 ### Edge Functions (`supabase/functions/`)
 
-These verify the caller's JWT, confirm the `admin` role, and use
-`SUPABASE_SERVICE_ROLE_KEY`:
+Admin-gated (JWT + `admin` role + `SUPABASE_SERVICE_ROLE_KEY`):
 
 - `list-users` — all auth users joined with profile role/name (emails are not
   exposed via the Data API).
@@ -99,15 +125,65 @@ These verify the caller's JWT, confirm the `admin` role, and use
 - `create-driver` — create a confirmed user with the `driver` role
   (admins approve who holds the role rather than open sign-ups).
 
+Registration + push delivery (server-to-server, no client JWT):
+
+- `confirm-signup` — auto-confirms a freshly registered account after the caller
+  proves it knows the password (so students needn't click an email link).
+- `notify-saved-stops` — production cron: watches saved stops vs. live buses and
+  sends web-push alerts via the shared push helper.
+- `send-push` — delivers a one-off web-push notification to stored subscriptions
+  (guarded by `CRON_SECRET`).
+
+Shared server code lives in `supabase/functions/_shared/` (`push.ts`).
+
 ## Database
 
-Tables: `profiles`, `stops`, `routes`, `route_stops`, `buses`,
-`bus_locations`, `trips`.
+The schema is managed directly in **Supabase** (SQL editor / migrations are run
+there, not as files in this repo — no `supabase/migrations/`).
 
-- RLS is enabled everywhere; clients only see rows they own (plus admin
+Tables:
+
+| Table                 | Purpose                                              |
+| --------------------- | ---------------------------------------------------- |
+| `profiles`            | Per-user role + name (created on sign-up)            |
+| `stops`               | Bus stops (name, lat, lng)                           |
+| `routes`              | Routes (name, loop flag, road geometry, distance)    |
+| `route_stops`         | Ordered stops per route                              |
+| `buses`               | Shuttles (route + driver assignment)                 |
+| `bus_locations`       | Latest live position/heading/speed/busyness per bus  |
+| `trips`               | Driver trip records (start, end, distance)           |
+| `ride_comments`       | Student remarks on a ride / bus                      |
+| `saved_stops`         | Watched stops + lead-time per user (push alerts)     |
+| `push_subscriptions`  | Browser web-push subscriptions per user              |
+| `push_logs`           | Dedup/Audit log of delivered push alerts             |
+| `announcements`       | Service announcements (title, message, window)       |
+| `app_settings`        | Key/value store (e.g. generated VAPID keypair)       |
+
+- **RLS is enabled on every table**; clients only see rows they own (plus admin
   visibility), and only drivers can write to their assigned bus's location via
   policies scoped to `buses.driver_id`.
-- A trigger on `auth.users` creates a `profiles` row on sign-up.
+- A trigger on `auth.users` creates a `profiles` row on sign-up and picks the
+  role (`admin` for the very first account, `student` afterwards).
+
+## PWA, push & search
+
+- **PWA** — `public/manifest.webmanifest` + `public/sw.js` (offline app shell +
+  push + notification-click routing). The service worker is registered when the
+  user opts into notifications; the manifest makes the tracker installable from
+  the browser/OS share menu.
+- **Web push** — students save stops with a lead-time (`saved_stops`):
+  "Alert me X min before the shuttle arrives". The `notify-saved-stops` cron
+  (edge function in production, Nitro route in dev/preview) computes ETAs from
+  live GPS and sends a push through `send-push`/`server/utils/push.ts`,
+  deduped via `push_logs`. VAPID keys auto-generate on first use if
+  `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` aren't set.
+- **⌘K / Ctrl+K search** — on the tracker, a command palette (`cmdk`) lets you
+  jump to a stop (flies the map + opens arrivals) or filter to a route by
+  typing its name. There's also a search button in the header on mobile.
+
+To wire the production cron, add a scheduled call to
+`notify-saved-stops` (Supabase scheduled functions or an external cron) every
+minute or two, with `Authorization: Bearer <CRON_SECRET>`.
 
 ### Demo seed data
 
@@ -131,3 +207,6 @@ the admin dashboard at any time.
   local preview origin) for `/auth/callback` and `/reset-password` redirects.
 - Road snap + walk distance depend on the Nitro API being reachable from the
   client (same origin in dev/preview).
+- Push notifications need the `notify-saved-stops` cron to run in production and
+  the manifest/service-worker to be served from the deployment origin
+  (already the case — they live in `public/`).
