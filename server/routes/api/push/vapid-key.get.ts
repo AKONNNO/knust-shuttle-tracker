@@ -6,7 +6,11 @@ import { ensureVapidKeys, getSupabaseAdmin } from "../../../utils/push";
 export default defineHandler(async () => {
   const admin = getSupabaseAdmin();
   if (!admin) {
-    return { error: "push server not configured (missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)", publicKey: null };
+    return {
+      error:
+        "Push alerts aren't configured yet — the server is missing SUPABASE_SERVICE_ROLE_KEY. Ask the project owner to add it to .env.local.",
+      publicKey: null,
+    };
   }
   const keys = await ensureVapidKeys(admin);
   return { publicKey: keys?.publicKey ?? null };

@@ -108,6 +108,26 @@
     @apply bg-card/85 backdrop-blur-md border border-white/60 shadow-[0_1px_20px_-6px_rgba(20,60,40,0.25)];
   }
 
+  /* Shimmer sweep used by loading skeletons (3D campus fallback) */
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.35),
+      transparent
+    );
+    /* Stagger via --shimmer-delay (custom properties inherit into ::after) */
+    animation: shimmer-sweep 1.6s var(--shimmer-delay, 0s) infinite;
+  }
+
   /* Hide scrollbars on horizontal chip rails / map panels */
   .scrollbar-none {
     scrollbar-width: none;
@@ -118,6 +138,12 @@
 
   .map-attribution {
     color: var(--muted-foreground);
+  }
+}
+
+@keyframes shimmer-sweep {
+  to {
+    transform: translateX(100%);
   }
 }
 

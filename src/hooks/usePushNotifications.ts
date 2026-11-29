@@ -61,7 +61,7 @@ export function usePushNotifications(): PushState {
         const data = await res.json();
         if (!cancelled && data?.publicKey) vapidRef.current = data.publicKey;
         if (!cancelled && data?.error) {
-          setError("Push server is not configured on the backend yet.");
+          setError(data.error);
         }
       } catch (e) {
         if (!cancelled) setError("Could not set up notifications on this device.");
