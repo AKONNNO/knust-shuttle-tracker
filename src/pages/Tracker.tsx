@@ -349,7 +349,7 @@ export default function Tracker() {
 
       <div className="lg:grid lg:grid-cols-[1fr_384px] lg:gap-4 items-start">
         {/* Map */}
-        <div className="relative h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
+        <div className="relative z-0 h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
           {viewMode === "3d" ? (
             <OpenFreeMap3D
               mode={mapMode}
@@ -376,43 +376,43 @@ export default function Tracker() {
           )}
 
           {/* Controls */}
-          <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
-          {/* Segmented 2D | 3D toggle */}
-          <div className="glass rounded-2xl p-1.5">
-            <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
-              <button
-                type="button"
-                onClick={() => switchView("2d")}
-                className={
-                  "rounded-lg px-3 py-1 transition-colors " +
-                  (viewMode === "2d"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground")
-                }
-              >
-                2D
-              </button>
-              <button
-                type="button"
-                onClick={() => switchView("3d")}
-                className={
-                  "rounded-lg px-3 py-1 transition-colors flex items-center gap-1 " +
-                  (viewMode === "3d"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground")
-                }
-              >
-                3D
-                {!hasEnoughCache && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Caching tiles..." />
-                )}
-                {hasEnoughCache && viewMode === "3d" && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                )}
-              </button>
+          <div className="absolute bottom-2.5 right-2.5 z-50 flex flex-col items-end gap-1.5">
+            {/* Segmented 2D | 3D toggle */}
+            <div className="glass rounded-2xl p-1.5">
+              <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => switchView("2d")}
+                  className={
+                    "rounded-lg px-3 py-1 transition-colors " +
+                    (viewMode === "2d"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  2D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchView("3d")}
+                  className={
+                    "rounded-lg px-3 py-1 transition-colors flex items-center gap-1 " +
+                    (viewMode === "3d"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  3D
+                  {!hasEnoughCache && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Caching tiles..." />
+                  )}
+                  {hasEnoughCache && viewMode === "3d" && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
+            <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
             <Button
               size="icon"
               variant="ghost"
