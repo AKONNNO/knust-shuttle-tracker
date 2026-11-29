@@ -305,6 +305,9 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const cancelCacheRef = useRef<(() => void) | null>(null);
+  // Style URL the current map instance was created with — lets the mode effect
+  // skip restyling when the map already shows this mode's style (mount/retry).
+  const styleRef = useRef<string | null>(null);
 
   // Latest props through refs so callbacks can be re-bound without rebuilding.
   const propsRef = useRef(props);
@@ -397,9 +400,10 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     setIsLoading(true);
     setLoadError(null);
 
+    const initialStyle = propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE;
     const map = new maplibregl.Map({
       container,
-      style: propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE,
+      style: initialStyle,
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
       zoom: 17.4,
       minZoom: DEFAULT_MIN_ZOOM,
@@ -497,6 +501,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       propsRef.current.onSelectRoute(id || null);
     });
 
+    styleRef.current = initialStyle;
     mapRef.current = map;
     const ro = new ResizeObserver(() => map.resize());
     ro.observe(container);
@@ -533,20 +538,22 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     if (mapRef.current?.isStyleLoaded()) hydrate(mapRef.current);
   }, [props.routes, props.stops, props.buses, props.locations, props.offline, props.selectedRoute, props.selectedStop, props.colorFor]);
 
-  // Switch light/dark, re-adding the extrusion if the style needs reloading.
+  // Switch light/dark. Always swap the style, then re-add our layers once the
+  // new style is fully loaded — "styledata" can fire before the style is
+  // ready, which would silently drop the extrusion / transit layers. Skips
+  // when the current map instance already shows this mode's style.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const url = props.mode === "dark" ? DARK_STYLE : LIGHT_STYLE;
-    if (map.getStyle()?.sprite && map.getStyle()?.name) {
-      map.setStyle(url);
-      map.once("styledata", () => {
-        ensureLayers(map);
-        addBuildings3D(map, props.mode);
-        hydrate(map);
-      });
-    }
-    addBuildings3D(map, props.mode);
+    if (styleRef.current === url) return;
+    styleRef.current = url;
+    map.once("style.load", () => {
+      ensureLayers(map);
+      addBuildings3D(map, propsRef.current.mode);
+      hydrate(map);
+    });
+    map.setStyle(url, { diff: false });
   }, [props.mode]);
 
   // Track selected bus / stop — fly to it when it changes.
