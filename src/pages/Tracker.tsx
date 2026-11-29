@@ -98,6 +98,7 @@ export default function Tracker() {
     localStorage.getItem("map-mode") === "dark" ? "dark" : "light"
   );
   const [viewMode, setViewMode] = useState<TrackerView>("2d"); // Default to 2D
+  const [r3fFallback, setR3fFallback] = useState(false); // R3F scene replaces OpenFreeMap3D when it fails
   const [hasEnoughCache, setHasEnoughCache] = useState(false);
   const boundsAppliedRef = useRef(false);
 
@@ -130,7 +131,13 @@ export default function Tracker() {
   // way out avoids any marker/animation touching a removed Leaflet instance.
   function switchView(v: TrackerView) {
     setViewMode(v);
-    if (v === "3d" && map) setMap(null);
+    if (v === "3d") {
+      // OpenFreeMap3D stays the primary 3D view: give it a fresh chance each
+      // time 3D is entered explicitly. If it fails to load it automatically
+      // falls back to the R3F scene via onFatalError.
+      setR3fFallback(false);
+      if (map) setMap(null);
+    }
   }
 
   const colorFor = useMemo(() => {
