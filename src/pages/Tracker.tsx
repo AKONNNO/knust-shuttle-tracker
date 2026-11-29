@@ -11,6 +11,7 @@ import { BusLayer } from "@/components/map/BusLayer";
 import { addRouteLayers, addStopLayers, updateRoutes, updateStops } from "@/components/map/mapLayers";
 import { addOrUpdateSource, routeFeatures } from "@/components/map/sources";
 import { RouteFilter } from "@/components/tracker/RouteFilter";
+import { StopSearchCommand } from "@/components/tracker/StopSearchCommand";
 import { BusCard, type BusEtaInfo } from "@/components/tracker/BusCard";
 import { NearestStopCard } from "@/components/tracker/NearestStopCard";
 import { StopArrivals } from "@/components/tracker/StopArrivals";
@@ -292,8 +293,18 @@ export default function Tracker() {
             {liveCount} bus{liveCount === 1 ? "" : "es"} live
           </div>
         </div>
-        <div className="mt-3">
-          <RouteFilter routes={routes} selected={selectedRoute} colorFor={colorFor} onChange={setSelectedRoute} />
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <RouteFilter routes={routes} selected={selectedRoute} colorFor={colorFor} onChange={setSelectedRoute} />
+          </div>
+          <StopSearchCommand
+            stops={stops}
+            routes={routes}
+            colorFor={colorFor}
+            map={map}
+            onSelectStop={setSelectedStop}
+            onSelectRoute={setSelectedRoute}
+          />
         </div>
       </div>
 

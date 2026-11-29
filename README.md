@@ -5,12 +5,17 @@ Leaflet, Supabase (auth + Postgres + realtime), and a Nitro server layer.
 
 Three role-based apps share one platform:
 
-- **Student** (`/tracker`) — live moving-shuttle map, arrival ETAs, nearest-stop
-  walk distance.
-- **Driver** (`/driver`) — pick an assigned shuttle, start a trip, and broadcast
-  your live location to every tracker viewer.
-- **Admin** (`/admin`) — manage stops, draw & road-snap routes, assign shuttles
-  and drivers, create driver accounts, and set roles.
+- **Student** (`/tracker`) — live moving-shuttle map with arrival ETAs, nearest
+  stop, saved stops with push alerts, ride comments, a trip planner, service
+  announcements, and a ⌘K/⌃K (Ctrl+K) stop & route search.
+- **Driver** (`/driver`) — pick an assigned shuttle, start a trip, broadcast live
+  location + busyness, and get an in-app "+ vibration" alert when the final stop
+  is coming up (with automatic lap counting on loop routes).
+- **Admin** (`/admin`) — people & roles, stops, routes with road-snapping,
+  shuttles, announcements, and fleet analytics.
+
+The tracker is also installable as a **PWA** and supports **web push**
+notifications so students can get alerted when their shuttle is approaching.
 
 ## Tech stack
 
@@ -20,7 +25,8 @@ Three role-based apps share one platform:
 | Styling     | Tailwind CSS + shadcn/ui                                      |
 | Map         | Leaflet with OpenFreeMap raster tiles (optional `VITE_MAP_TILE_URL`)  |
 | Backend     | Supabase (Postgres + Auth + Realtime) + Nitro server routes   |
-| Edge funcs  | Supabase Edge Functions (admin-only user ops)                 |
+| Edge funcs  | Supabase Edge Functions (user ops, roles, push delivery)      |
+| Push/PWA    | Web Push (VAPID) + a small service worker + web manifest       |
 
 ## Getting started
 

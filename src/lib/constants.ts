@@ -24,6 +24,12 @@ export const OFFLINE_THRESHOLD_MS = 45_000;
 /** Driver pushes a fresh location every ~4s. */
 export const DRIVER_LOCATION_INTERVAL_MS = 4_000;
 
+/** Distance (m) from the final stop at which the driver is alerted to wrap up. */
+export const FINAL_STOP_RADIUS_M = 150;
+
+/** Distance travelled along the route that counts as crossing the loop start. */
+export const LOOP_WRAP_HYSTERESIS_M = 200;
+
 /** Default campus shuttle cruise speed used for ETA fallback (m/s). */
 export const FALLBACK_SPEED_MPS = 8;
 

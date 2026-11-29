@@ -10,12 +10,13 @@ import {
   Play,
   Route,
   Square,
-  Timer,
   Wifi,
   WifiOff,
   CalendarDays,
   UserRound,
   Megaphone,
+  Flag,
+  Repeat,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,11 @@ export default function Driver() {
     cumulativeMeters,
     tripSeconds,
     wakeLockActive,
+    routeProgressM,
+    routeTotalM,
+    routeLaps,
+    nearFinalStop,
+    remainingToFinalM,
     loading,
     startTrip,
     endTrip,
@@ -267,6 +273,44 @@ export default function Driver() {
                 </div>
               </div>
 
+              {routeTotalM > 0 && (
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Route className="h-3.5 w-3.5" /> Route progress
+                    </span>
+                    <span>
+                      {routeLaps > 0 ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Repeat className="h-3 w-3" /> {routeLaps} lap{routeLaps > 1 ? "s" : ""} completed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <Flag className="h-3 w-3" />
+                          {formatDistance(remainingToFinalM)} to final stop
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, (routeProgressM / routeTotalM) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {nearFinalStop && (
+                <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-400/60 bg-amber-50 px-3.5 py-2.5 text-amber-900">
+                  <Flag className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <p className="text-xs leading-relaxed">
+                    <span className="font-bold">Final stop ahead.</span> Wrap up your shift and end the trip once the
+                    shuttle clears the last stop.
+                  </p>
+                </div>
+              )}
+
               <p className="mt-3 text-xs text-muted-foreground flex items-center gap-1.5">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
@@ -278,7 +322,10 @@ export default function Driver() {
               <Button
                 onClick={handleEnd}
                 disabled={busy === "end"}
-                className="mt-4 w-full h-12 rounded-2xl bg-destructive hover:bg-destructive/90 text-base gap-2"
+                className={
+                  "mt-4 w-full h-12 rounded-2xl bg-destructive hover:bg-destructive/90 text-base gap-2 " +
+                  (nearFinalStop ? "ring-4 ring-destructive/25 animate-pulse" : "")
+                }
               >
                 <Square className="h-4 w-4 fill-current" />
                 {busy === "end" ? "Ending…" : "End trip"}
