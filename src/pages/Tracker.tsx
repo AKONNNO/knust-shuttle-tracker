@@ -9,6 +9,7 @@ import { useCommentCounts } from "@/hooks/useCommentCounts";
 import { CampusMap, type MapMode } from "@/components/map/CampusMap";
 import { BusLayer } from "@/components/map/BusLayer";
 import { OpenFreeMap3D } from "@/components/map/OpenFreeMap3D";
+import { Campus3DScene } from "@/components/three/Campus3DScene";
 import {
   getInitialTrackerView,
   TRACKER_VIEW_KEY,
