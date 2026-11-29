@@ -2,7 +2,7 @@
 // Production uses the Supabase edge functions (supabase/functions/);
 // these utilities mirror them so the preview works end-to-end without secrets.
 // Requires SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in .env.local (else no-op).
-import webPush from "web-push";
+import { setVapidDetails, generateVAPIDKeys, sendNotification } from "web-push";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export function getSupabaseAdmin(): SupabaseClient | null {
@@ -18,10 +18,10 @@ export function hasCronSecret(): boolean {
 }
 
 let vapidDetailsSet = false;
-function setVapidDetails(publicKey: string, privateKey: string) {
+function setVapid(vapidDetails: { publicKey: string; privateKey: string }) {
   if (vapidDetailsSet) return;
   const subject = process.env.VAPID_SUBJECT || "mailto:ops@knustshuttle.app";
-  webPush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, vapidDetails.publicKey, vapidDetails.privateKey);
   vapidDetailsSet = true;
 }
 
@@ -37,7 +37,7 @@ export async function ensureVapidKeys(admin: SupabaseClient): Promise<{
   const envPub = process.env.VAPID_PUBLIC_KEY;
   const envPriv = process.env.VAPID_PRIVATE_KEY;
   if (envPub && envPriv) {
-    setVapidDetails(envPub, envPriv);
+    setVapid({ publicKey: envPub, privateKey: envPriv });
     return { publicKey: envPub, privateKey: envPriv, source: "env" };
   }
 
@@ -47,11 +47,12 @@ export async function ensureVapidKeys(admin: SupabaseClient): Promise<{
     .in("key", ["vapid_public_key", "vapid_private_key"]);
   const map = new Map((data ?? []).map((r) => [r.key, r.value]));
   if (map.has("vapid_public_key") && map.has("vapid_private_key")) {
-    setVapidDetails(map.get("vapid_public_key")!, map.get("vapid_private_key")!);
-    return { publicKey: map.get("vapid_public_key")!, privateKey: map.get("vapid_private_key")!, source: "generated" };
+    const keys = { publicKey: map.get("vapid_public_key")!, privateKey: map.get("vapid_private_key")! };
+    setVapid(keys);
+    return { ...keys, source: "generated" };
   }
 
-  const pair = webPush.generateVAPIDKeys();
+  const pair = generateVAPIDKeys();
   await admin.from("app_settings").upsert(
     [
       { key: "vapid_public_key", value: pair.publicKey },
@@ -59,7 +60,7 @@ export async function ensureVapidKeys(admin: SupabaseClient): Promise<{
     ],
     { onConflict: "key" }
   );
-  setVapidDetails(pair.publicKey, pair.privateKey);
+  setVapid(pair);
   return { publicKey: pair.publicKey, privateKey: pair.privateKey, source: "generated" };
 }
 
@@ -82,9 +83,9 @@ export async function sendPush(
   keys: { publicKey: string; privateKey: string } | null
 ): Promise<SendOutcome> {
   if (!keys) return { sent: false };
-  setVapidDetails(keys.publicKey, keys.privateKey);
+  setVapid(keys);
   try {
-    await webPush.sendNotification(
+    await sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify({ title, body, url })
     );
