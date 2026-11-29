@@ -1,314 +1,93 @@
 /**
- * Tile caching system for offline map support.
- * Uses IndexedDB to store vector tiles and style assets.
+ * Fast viewport-based tile caching for offline map support.
+ * Only caches tiles currently visible + a small buffer around viewport.
+ * Uses cache-first strategy for instant loading.
  */
 import { CAMPUS_CENTER, CAMPUS_BOUNDS } from "./constants";
 
-const DB_NAME = "knust-shuttle-tiles";
+const DB_NAME = "knust-shuttle-tiles-v2";
 const DB_VERSION = 1;
 const STORE_TILES = "tiles";
-const STORE_STYLES = "styles";
-const STORE_META = "meta";
 const TILE_ORIGIN = "https://tiles.openfreemap.org";
 
-// Tile URLs follow pattern: /data/{layer}/{z}/{x}/{y}.pbf
+// OpenFreeMap tile URL pattern
 const VECTOR_LAYER = "openmaptiles";
 
-interface CacheMeta {
-  version: number;
-  lastCached: string | null;
-  bounds: typeof CAMPUS_BOUNDS;
-  cachedTiles: number;
+interface TileEntry {
+  url: string;
+  data: ArrayBuffer;
+  cachedAt: number;
+  zoom: number;
 }
 
-/**
- * Open/initialize the IndexedDB database.
- */
-function openDB(): Promise<IDBDatabase> {
+let db: IDBDatabase | null = null;
+
+function getDB(): Promise<IDBDatabase> {
+  if (db) return Promise.resolve(db);
+
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
     request.onupgradeneeded = (e) => {
-      const db = (e.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_TILES)) {
-        db.createObjectStore(STORE_TILES, { keyPath: "url" });
-      }
-      if (!db.objectStoreNames.contains(STORE_STYLES)) {
-        db.createObjectStore(STORE_STYLES, { keyPath: "url" });
-      }
-      if (!db.objectStoreNames.contains(STORE_META)) {
-        db.createObjectStore(STORE_META, { keyPath: "key" });
+      const database = (e.target as IDBOpenDBRequest).result;
+      if (!database.objectStoreNames.contains(STORE_TILES)) {
+        const store = database.createObjectStore(STORE_TILES, { keyPath: "url" });
+        store.createIndex("zoom", "zoom", { unique: false });
+        store.createIndex("cachedAt", "cachedAt", { unique: false });
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      db = request.result;
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
 }
 
 /**
- * Get a tile from cache.
+ * Get tile from cache instantly.
  */
-export async function getCachedTile(url: string): Promise<ArrayBuffer | null> {
+export async function getTile(url: string): Promise<ArrayBuffer | null> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_TILES, "readonly");
-      const store = tx.objectStore(STORE_TILES);
-      const req = store.get(url);
-      req.onsuccess = () => {
-        const result = req.result;
-        resolve(result ? result.data : null);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Store a tile in cache.
- */
-export async function cacheTile(url: string, data: ArrayBuffer): Promise<void> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_TILES, "readwrite");
-      const store = tx.objectStore(STORE_TILES);
-      const req = store.put({ url, data, cachedAt: Date.now() });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    // Silently fail - caching is best-effort
-  }
-}
-
-/**
- * Get a style asset from cache (sprites, fonts, icons).
- */
-export async function getCachedStyle(url: string): Promise<string | null> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_STYLES, "readonly");
-      const store = tx.objectStore(STORE_STYLES);
-      const req = store.get(url);
-      req.onsuccess = () => {
-        const result = req.result;
-        resolve(result ? result.data : null);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Store a style asset in cache.
- */
-export async function cacheStyle(url: string, data: string): Promise<void> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_STYLES, "readwrite");
-      const store = tx.objectStore(STORE_STYLES);
-      const req = store.put({ url, data, cachedAt: Date.now() });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    // Silently fail
-  }
-}
-
-/**
- * Get cache metadata.
- */
-export async function getCacheMeta(): Promise<CacheMeta | null> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_META, "readonly");
-      const store = tx.objectStore(STORE_META);
-      const req = store.get("cache-meta");
-      req.onsuccess = () => {
-        const result = req.result;
-        resolve(result ? result.meta : null);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Update cache metadata.
- */
-export async function updateCacheMeta(meta: CacheMeta): Promise<void> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_META, "readwrite");
-      const store = tx.objectStore(STORE_META);
-      const req = store.put({ key: "cache-meta", meta });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    // Silently fail
-  }
-}
-
-/**
- * Generate tile URLs for a bounding box at a given zoom level.
- */
-function getTileUrlsForBounds(
-  bounds: [[number, number], [number, number]],
-  zoom: number
-): string[] {
-  const [[minLng, minLat], [maxLng, maxLat]] = bounds;
-
-  // Convert lat/lng to tile coordinates
-  const lat2tile = (lat: number, z: number) =>
-    Math.floor(
-      ((1 -
-        Math.log(
-          Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)
-        ) /
-          Math.PI) /
-        2) *
-        Math.pow(2, z)
-    );
-  const lng2tile = (lng: number, z: number) =>
-    Math.floor(((lng + 180) / 360) * Math.pow(2, z));
-
-  const z = Math.floor(zoom);
-  const minX = lng2tile(minLng, z);
-  const maxX = lng2tile(maxLng, z);
-  const minY = lat2tile(maxLat, z);
-  const maxY = lat2tile(minLat, z);
-
-  const urls: string[] = [];
-  for (let x = minX; x <= maxX; x++) {
-    for (let y = minY; y <= maxY; y++) {
-      // Clamp to valid tile range
-      const maxTile = Math.pow(2, z) - 1;
-      const clampedX = Math.max(0, Math.min(maxTile, x));
-      const clampedY = Math.max(0, Math.min(maxTile, y));
-      urls.push(`${TILE_ORIGIN}/data/${VECTOR_LAYER}/${z}/${clampedX}/${clampedY}.pbf`);
-    }
-  }
-  return urls;
-}
-
-/**
- * Pre-cache tiles for the campus area at zoom levels 14-18.
- * Returns progress callbacks.
- */
-export interface CacheProgress {
-  onProgress: (loaded: number, total: number) => void;
-  onComplete: () => void;
-  onError: (err: Error) => void;
-}
-
-export async function precacheCampusTiles(progress?: {
-  onProgress?: (loaded: number, total: number) => void;
-  onComplete?: () => void;
-  onError?: (err: Error) => void;
-}): Promise<{ cached: number; total: number }> {
-  const zoomLevels = [14, 15, 16, 17, 18];
-  const allUrls: string[] = [];
-
-  // Generate URLs for each zoom level
-  for (const z of zoomLevels) {
-    allUrls.push(...getTileUrlsForBounds(CAMPUS_BOUNDS, z));
-  }
-
-  const total = allUrls.length;
-  let cached = 0;
-  const batchSize = 10; // Fetch 10 tiles at a time to avoid overwhelming the server
-
-  for (let i = 0; i < allUrls.length; i += batchSize) {
-    const batch = allUrls.slice(i, i + batchSize);
-
-    try {
-      const results = await Promise.allSettled(
-        batch.map(async (url) => {
-          // Check if already cached
-          const existing = await getCachedTile(url);
-          if (existing) {
-            cached++;
-            return;
-          }
-
-          // Fetch and cache
-          const response = await fetch(url);
-          if (response.ok) {
-            const data = await response.arrayBuffer();
-            await cacheTile(url, data);
-            cached++;
-          }
-        })
-      );
-
-      // Report any errors
-      const errors = results.filter((r) => r.status === "rejected");
-      if (errors.length > 0 && errors.length === batch.length) {
-        throw new Error("Failed to fetch tile batch");
-      }
-
-      progress?.onProgress?.(cached, total);
-    } catch (err) {
-      progress?.onError?.(err as Error);
-    }
-  }
-
-  // Update metadata
-  const existingMeta = await getCacheMeta();
-  await updateCacheMeta({
-    version: existingMeta?.version ?? 1,
-    lastCached: new Date().toISOString(),
-    bounds: CAMPUS_BOUNDS,
-    cachedTiles: cached,
-  });
-
-  progress?.onComplete?.();
-
-  return { cached, total };
-}
-
-/**
- * Check if tiles are already cached.
- */
-export async function hasCachedTiles(): Promise<boolean> {
-  try {
-    const db = await openDB();
+    const database = await getDB();
     return new Promise((resolve) => {
-      const tx = db.transaction(STORE_TILES, "readonly");
-      const store = tx.objectStore(STORE_TILES);
-      const req = store.count();
-      req.onsuccess = () => resolve(req.result > 0);
-      req.onerror = () => resolve(false);
+      const tx = database.transaction(STORE_TILES, "readonly");
+      const req = tx.objectStore(STORE_TILES).get(url);
+      req.onsuccess = () => resolve(req.result?.data ?? null);
+      req.onerror = () => resolve(null);
     });
   } catch {
-    return false;
+    return null;
   }
 }
 
 /**
- * Get count of cached tiles.
+ * Store tile in cache (fire and forget, non-blocking).
  */
-export async function getCachedTileCount(): Promise<number> {
+export async function putTile(url: string, data: ArrayBuffer, zoom: number): Promise<void> {
   try {
-    const db = await openDB();
+    const database = await getDB();
     return new Promise((resolve) => {
-      const tx = db.transaction(STORE_TILES, "readonly");
-      const store = tx.objectStore(STORE_TILES);
-      const req = store.count();
+      const tx = database.transaction(STORE_TILES, "readwrite");
+      tx.objectStore(STORE_TILES).put({ url, data, cachedAt: Date.now(), zoom });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve(); // Ignore errors
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+
+/**
+ * Get cached tile count.
+ */
+export async function getCachedCount(): Promise<number> {
+  try {
+    const database = await getDB();
+    return new Promise((resolve) => {
+      const tx = database.transaction(STORE_TILES, "readonly");
+      const req = tx.objectStore(STORE_TILES).count();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(0);
     });
@@ -320,119 +99,190 @@ export async function getCachedTileCount(): Promise<number> {
 /**
  * Clear all cached tiles.
  */
-export async function clearTileCache(): Promise<void> {
+export async function clearCache(): Promise<void> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction([STORE_TILES, STORE_STYLES, STORE_META], "readwrite");
+    const database = await getDB();
+    return new Promise((resolve) => {
+      const tx = database.transaction(STORE_TILES, "readwrite");
       tx.objectStore(STORE_TILES).clear();
-      tx.objectStore(STORE_STYLES).clear();
-      tx.objectStore(STORE_META).clear();
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => resolve();
     });
   } catch {
-    // Silently fail
+    // Non-blocking
   }
 }
 
 /**
- * Create a fetch interceptor that serves from cache when available.
- * Returns cleanup function.
+ * Calculate tile coordinates from lat/lng.
  */
-export function setupTileCaching(): () => void {
-  const originalFetch = window.fetch.bind(window);
+function latLngToTile(lat: number, lng: number, z: number): [number, number] {
+  const n = Math.pow(2, z);
+  const x = Math.floor(((lng + 180) / 360) * n);
+  const latRad = (lat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+  return [x, y];
+}
 
-  const interceptor = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+/**
+ * Get tile URLs for a bounding box at a specific zoom level.
+ */
+function getTileUrls(
+  bounds: [[number, number], [number, number]],
+  zoom: number
+): string[] {
+  const [[west, south], [east, north]] = bounds;
+  const z = Math.floor(zoom);
 
-    // Only intercept OpenFreeMap tile requests
-    if (!url.startsWith(TILE_ORIGIN)) {
-      return originalFetch(input, init);
+  const [minX, minYTile] = latLngToTile(south, west, z);
+  const [maxX, maxYTile] = latLngToTile(north, east, z);
+
+  const maxTile = Math.pow(2, z) - 1;
+  const urls: string[] = [];
+
+  for (let x = Math.max(0, minX); x <= Math.min(maxTile, maxX); x++) {
+    for (let y = Math.max(0, Math.min(maxTile, minYTile)); y <= Math.max(0, Math.min(maxTile, maxYTile)); y++) {
+      urls.push(`${TILE_ORIGIN}/data/${VECTOR_LAYER}/${z}/${x}/${y}.pbf`);
     }
+  }
+  return urls;
+}
 
-    // Try cache first (cache-first strategy)
-    const cached = await getCachedTile(url);
-    if (cached) {
-      return new Response(cached, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/x-protobuf",
-          "Cache-Control": "public, max-age=31536000",
-        },
-      });
+/**
+ * Get all tile URLs visible in the current map viewport.
+ * Includes a buffer around the viewport for smoother panning.
+ */
+export function getViewportTiles(
+  center: [number, number],
+  zoom: number,
+  width: number,
+  height: number,
+  buffer: number = 1
+): { url: string; zoom: number }[] {
+  const z = Math.floor(zoom);
+  const tiles: { url: string; zoom: number }[] = [];
+
+  // Calculate viewport bounds with buffer
+  const latRad = (center[1] * Math.PI) / 180;
+  const latDelta = (height / 2 / 256) * (360 / Math.pow(2, z)) / Math.cos(latRad);
+  const lngDelta = ((width / 2 / 256) * (360 / Math.pow(2, z))) + buffer * (360 / Math.pow(2, z));
+
+  const bounds: [[number, number], [number, number]] = [
+    [center[0] - lngDelta, center[1] - latDelta],
+    [center[0] + lngDelta, center[1] + latDelta],
+  ];
+
+  // Get tiles for current zoom
+  for (const url of getTileUrls(bounds, zoom)) {
+    tiles.push({ url, zoom: z });
+  }
+
+  // Also get tiles for adjacent zoom levels (better detail when zooming)
+  if (z > 12) {
+    for (const url of getTileUrls(bounds, z - 1)) {
+      tiles.push({ url, zoom: z - 1 });
     }
+  }
+  if (z < 18) {
+    for (const url of getTileUrls(bounds, z + 1)) {
+      tiles.push({ url, zoom: z + 1 });
+    }
+  }
 
-    // Not in cache, fetch from network
-    try {
-      const response = await originalFetch(input, init);
-      if (response.ok) {
-        // Clone and cache in background
-        const data = await response.clone().arrayBuffer();
-        cacheTile(url, data).catch(() => {
-          // Silently fail
-        });
+  return tiles;
+}
+
+/**
+ * Cache visible tiles quickly using requestIdleCallback.
+ * Returns immediately, caches in background.
+ */
+export function cacheViewportTiles(
+  tiles: { url: string; zoom: number }[],
+  onCacheHit?: (url: string) => void
+): () => void {
+  let cancelled = false;
+  let pending = tiles.length;
+  const batchSize = 5; // Small batches for speed
+
+  function processBatch(startIndex: number) {
+    if (cancelled || startIndex >= tiles.length) return;
+
+    const batch = tiles.slice(startIndex, startIndex + batchSize);
+
+    Promise.all(
+      batch.map(async (tile) => {
+        if (cancelled) return;
+
+        // Check cache first
+        const cached = await getTile(tile.url);
+        if (cached) {
+          onCacheHit?.(tile.url);
+          return;
+        }
+
+        // Fetch and cache
+        try {
+          const response = await fetch(tile.url);
+          if (response.ok && !cancelled) {
+            const data = await response.arrayBuffer();
+            await putTile(tile.url, data, tile.zoom);
+          }
+        } catch {
+          // Ignore network errors silently
+        }
+      })
+    ).then(() => {
+      pending -= batch.length;
+      if (!cancelled && pending > 0 && !cancelled) {
+        // Use requestIdleCallback for non-blocking caching
+        if ("requestIdleCallback" in window) {
+          requestIdleCallback(() => processBatch(startIndex + batchSize), { timeout: 1000 });
+        } else {
+          setTimeout(() => processBatch(startIndex + batchSize), 16);
+        }
       }
-      return response;
-    } catch {
-      // Network failed, return empty response for tiles
-      return new Response(new ArrayBuffer(0), { status: 503 });
-    }
-  };
+    });
+  }
 
-  window.fetch = interceptor;
+  // Start caching immediately for visible tiles, lazy for others
+  processBatch(0);
 
   return () => {
-    window.fetch = originalFetch;
+    cancelled = true;
   };
 }
 
 /**
- * Create a fetch interceptor for style assets (sprites, fonts).
- * Returns cleanup function.
+ * Pre-cache tiles for a style (sprites, fonts).
+ * Non-blocking.
  */
-export function setupStyleCaching(): () => void {
-  const originalFetch = window.fetch.bind(window);
+export function prefetchStyleAssets(styleUrl: string): void {
+  // Fetch style JSON to find asset URLs
+  fetch(styleUrl)
+    .then((r) => r.json())
+    .then((style) => {
+      const baseUrl = styleUrl.replace(/\/[^/]+$/, "");
 
-  const interceptor = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+      // Prefetch sprite images
+      if (style.sprite) {
+        const spriteUrl = style.sprite.startsWith("http")
+          ? style.sprite
+          : `${baseUrl}/${style.sprite}`;
 
-    // Only intercept tile server requests
-    if (!url.startsWith(TILE_ORIGIN)) {
-      return originalFetch(input, init);
-    }
-
-    // Try cache first
-    const cached = await getCachedStyle(url);
-    if (cached) {
-      const contentType = url.endsWith(".json") ? "application/json" : "text/plain";
-      return new Response(cached, {
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Cache-Control": "public, max-age=31536000",
-        },
-      });
-    }
-
-    // Fetch and cache
-    try {
-      const response = await originalFetch(input, init);
-      if (response.ok) {
-        const data = await response.clone().text();
-        cacheStyle(url, data).catch(() => {
-          // Silently fail
-        });
+        // Just trigger the fetch to cache it
+        fetch(spriteUrl + ".png").catch(() => {});
+        fetch(spriteUrl + "@2x.png").catch(() => {});
+        fetch(spriteUrl + ".json").catch(() => {});
       }
-      return response;
-    } catch {
-      return new Response("", { status: 503 });
-    }
-  };
 
-  window.fetch = interceptor;
-
-  return () => {
-    window.fetch = originalFetch;
-  };
+      // Prefetch glyphs (fonts)
+      if (style.glyphs) {
+        const glyphBase = style.glyphs.replace("{fontstack}/{range}.pbf", "");
+        // Prefetch common font ranges
+        for (let i = 0; i <= 6; i++) {
+          fetch(`${glyphBase}/Open%20Sans%20Regular/${i * 256}-${(i + 1) * 256 - 1}.pbf`).catch(() => {});
+        }
+      }
+    })
+    .catch(() => {});
 }

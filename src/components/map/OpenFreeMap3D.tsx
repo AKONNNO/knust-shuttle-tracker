@@ -6,20 +6,20 @@
 // transit (routes / stops / buses) as data-driven GeoJSON layers on top.
 //
 // Tiles are cached locally using IndexedDB for offline support.
-import { useEffect, useRef, useState } from "react";
+// Caching is viewport-based and non-blocking for maximum speed.
+import { useEffect, useRef, useState, useCallback } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
 import {
-  setupTileCaching,
-  setupStyleCaching,
-  precacheCampusTiles,
-  hasCachedTiles,
-  getCachedTileCount,
-  type CacheProgress,
+  getViewportTiles,
+  cacheViewportTiles,
+  getCachedCount,
+  getTile,
+  prefetchStyleAssets,
 } from "@/lib/tileCache";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
-import { Download, CheckCircle, WifiOff } from "lucide-react";
+import { CheckCircle, Database } from "lucide-react";
 
 interface OpenFreeMap3DProps {
   mode: "light" | "dark";
