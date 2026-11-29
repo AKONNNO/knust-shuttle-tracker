@@ -148,7 +148,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         </div>
       )}
 
-      {isError && (
+      {isError && !data && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-background/50">
           <div className="glass max-w-xs rounded-2xl p-5 text-center">
             <Box className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />

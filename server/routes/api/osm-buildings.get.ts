@@ -16,9 +16,9 @@ const OVERPASS_MIRRORS = [
 ];
 
 const USER_AGENT = "KNUSTShuttle/1.0 (web)";
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 60_000;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // ~7 days
-const NEGATIVE_CACHE_MS = 60_000; // don't hammer a failing endpooint
+const NEGATIVE_CACHE_MS = 120_000; // don't hammer a failing endpooint (2min)
 const MAX_AREA_DEG2 = 0.01; // ~ (0.1°)² ≈ 110×110 km cap; campus core is far smaller
 
 interface CacheEntry {
@@ -34,22 +34,12 @@ const cache = new Map<string, CacheEntry>();
 function buildQuery(bbox: Bbox): string {
   const [w, s, e, n] = bbox;
   return [
-    "[out:json][timeout:90]",
+    "[out:json][timeout:60]",
     "(",
     `  way["building"](${s},${w},${n},${e});`,
     `  relation["building"](${s},${w},${n},${e});`,
-    `  way["highway"](${s},${w},${n},${e});`,
-    `  way["landuse"~"grass|forest|meadow|recreation_ground|village_green|garden|allotments|wood"](${s},${w},${n},${e});`,
-    `  way["leisure"~"park|garden|golf_course"](${s},${w},${n},${e});`,
-    `  way["natural"~"wood|grassland|scrub|water"](${s},${w},${n},${e});`,
-    `  way["waterway"](${s},${w},${n},${e});`,
-    `  relation["landuse"~"grass|forest|meadow|recreation_ground|village_green|garden|allotments|wood"](${s},${w},${n},${e});`,
-    `  relation["leisure"~"park|garden"](${s},${w},${n},${e});`,
-    `  relation["natural"~"water|wood"](${s},${w},${n},${e});`,
     ");",
-    "out body;",
-    ">;",
-    "out geom qt;",
+    "out geom;",
   ].join("\n");
 }
 
