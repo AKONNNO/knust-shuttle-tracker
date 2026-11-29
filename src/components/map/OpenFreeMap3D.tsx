@@ -5,7 +5,7 @@
 // layer so every building rises out of the ground, then overlay the live
 // transit (routes / stops / buses) as data-driven GeoJSON layers on top.
 import { useEffect, useRef } from "react";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
