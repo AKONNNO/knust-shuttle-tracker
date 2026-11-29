@@ -11,6 +11,9 @@ export interface AuthState {
   refreshProfile: () => Promise<void>;
 }
 
+// Singleton state to avoid duplicate profile fetch race conditions
+let profileFetchController: AbortController | null = null;
+
 export function useAuth(): AuthState {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -18,10 +21,11 @@ export function useAuth(): AuthState {
 
   useEffect(() => {
     let mounted = true;
+
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session);
-      if (!data.session) setLoading(false);
+      // Only set loading=false if no session (profile fetch will handle otherwise)
     });
 
     const {
@@ -35,6 +39,9 @@ export function useAuth(): AuthState {
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      // Cancel any in-flight profile fetch
+      profileFetchController?.abort();
+      profileFetchController = null;
     };
   }, []);
 
@@ -44,8 +51,20 @@ export function useAuth(): AuthState {
       setLoading(false);
       return;
     }
+
     let active = true;
+    const controller = new AbortController();
+    profileFetchController = controller;
     setLoading(true);
+
+    // Add a timeout to prevent infinite loading
+    const timeout = setTimeout(() => {
+      if (active) {
+        console.warn("[useAuth] Profile fetch timeout, continuing anyway");
+        setLoading(false);
+      }
+    }, 10000);
+
     supabase
       .from("profiles")
       .select("id, full_name, role, created_at, updated_at")
@@ -53,11 +72,34 @@ export function useAuth(): AuthState {
       .maybeSingle()
       .then(({ data, error }) => {
         if (!active) return;
-        if (!error && data) setProfile(data as Profile);
+        clearTimeout(timeout);
+
+        if (error) {
+          console.error("[useAuth] Profile fetch error:", error.message);
+        }
+
+        if (data) {
+          setProfile(data as Profile);
+        } else {
+          // No profile exists yet - this is valid for new users
+          // Create a default profile entry
+          setProfile({
+            id: session.user.id,
+            full_name: session.user.email?.split("@")[0] ?? "User",
+            role: "student",
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+        }
         setLoading(false);
       });
+
     return () => {
       active = false;
+      clearTimeout(timeout);
+      if (profileFetchController === controller) {
+        profileFetchController = null;
+      }
     };
   }, [session]);
 

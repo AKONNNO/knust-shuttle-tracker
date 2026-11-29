@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import type { Role } from "@/lib/types";
 import { roleHome } from "@/lib/roles";
 import { LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 
 interface ProtectedRouteProps {
   /** Roles allowed to view this route. Leave undefined for any signed-in user. */
@@ -21,9 +22,54 @@ function FullScreenLoader() {
   );
 }
 
+function FullScreenError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background px-6">
+      <p className="text-sm font-medium text-destructive">{message}</p>
+      <button
+        onClick={onRetry}
+        className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 export function ProtectedRoute({ roles, children }: ProtectedRouteProps) {
-  const { session, role, loading } = useAuth();
+  const { session, role, loading, refreshProfile } = useAuth();
   const location = useLocation();
+  const [error, setError] = useState<string | null>(null);
+  const [stuckCount, setStuckCount] = useState(0);
+
+  // Detect if loading is stuck (has been loading for too long)
+  useEffect(() => {
+    if (!loading) {
+      setStuckCount(0);
+      setError(null);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setStuckCount((c) => {
+        if (c >= 2) {
+          // Been stuck for ~20s, show error
+          setError("Profile is taking too long to load. Please try again.");
+          return c;
+        }
+        return c + 1;
+      });
+    }, 10000);
+
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  if (error) {
+    return <FullScreenError message={error} onRetry={() => {
+      setError(null);
+      refreshProfile();
+    }} />;
+  }
 
   if (loading) return <FullScreenLoader />;
 
