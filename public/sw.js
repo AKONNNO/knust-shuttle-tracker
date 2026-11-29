@@ -1,5 +1,5 @@
 /* KNUST Shuttle — service worker (push + offline shell). */
-const CACHE = "knust-shuttle-v2";
+const CACHE = "knust-shuttle-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -25,11 +25,16 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin)) return;
   // Skip API calls — never serve stale JSON.
   if (request.url.includes("/api/")) return;
+  // Only navigation requests may end up as HTML — otherwise the SPA fallback
+  // (index.html) gets cached under asset URLs (e.g. the MapLibre worker) and
+  // poisons the cache with text/html.
+  const isNavigation = request.mode === "navigate";
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request)
         .then((res) => {
-          if (res && res.ok) {
+          const isHtml = (res.headers.get("content-type") || "").includes("text/html");
+          if (res && res.ok && (isNavigation || !isHtml)) {
             const clone = res.clone();
             caches.open(CACHE).then((cache) => cache.put(request, clone)).catch(() => {});
           }

@@ -97,7 +97,10 @@ export function Buildings({
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uRise = riseUniform.current;
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aDelay;")
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute float aDelay;\nuniform float uRise;"
+        )
         .replace("#include <begin_vertex>", RISE_VERTEX);
     };
     return mat;

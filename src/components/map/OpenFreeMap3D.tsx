@@ -12,6 +12,11 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+// Vite bundles maplibre-gl into the app chunk, so the worker URL the library
+// derives from `import.meta.url` points at a file the build never emits (the
+// SPA fallback then answers with index.html and the Worker fails MIME checks).
+// Import the worker as a build asset and point MapLibre at it explicitly.
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
 import {
   getViewportTiles,
@@ -46,6 +51,9 @@ interface OpenFreeMap3DProps {
 // Keyless OpenFreeMap vector styles: liberty (light) / dark-matter (dark).
 const LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const DARK_STYLE = "https://tiles.openfreemap.org/styles/dark-matter";
+
+// Must run before any Map is constructed — module evaluation happens first.
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 // GeoJSON helpers -------------------------------------------------------------
 
