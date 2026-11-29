@@ -105,6 +105,13 @@ export default function Tracker() {
     localStorage.setItem(TRACKER_VIEW_KEY, viewMode);
   }, [viewMode]);
 
+  // Switch between the Leaflet map and the 3D scene. Nulling the map on the
+  // way out avoids any marker/animation touching a removed Leaflet instance.
+  function switchView(v: TrackerView) {
+    setViewMode(v);
+    if (v === "3d" && map) setMap(null);
+  }
+
   const colorFor = useMemo(() => {
     const m: Record<string, string> = {};
     routes.forEach((r, i) => (m[r.id] = routeColor(i)));
@@ -349,7 +356,36 @@ export default function Tracker() {
           )}
 
           {/* Controls */}
-        <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1.5">
+        <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
+          {/* Segmented 2D | 3D toggle */}
+          <div className="glass rounded-2xl p-1.5">
+            <div className="grid grid-cols-2 gap-0.5 rounded-xl bg-muted/70 p-0.5 text-[11px] font-extrabold">
+              <button
+                type="button"
+                onClick={() => switchView("2d")}
+                className={
+                  "rounded-lg px-3 py-1 transition-colors " +
+                  (viewMode === "2d"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground")
+                }
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                onClick={() => switchView("3d")}
+                className={
+                  "rounded-lg px-3 py-1 transition-colors " +
+                  (viewMode === "3d"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground")
+                }
+              >
+                3D
+              </button>
+            </div>
+          </div>
           <div className="glass rounded-2xl p-1.5 flex flex-col gap-1.5">
             <Button
               size="icon"

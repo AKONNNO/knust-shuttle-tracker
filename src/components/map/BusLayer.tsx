@@ -65,6 +65,9 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
 
     const frame = (now: number) => {
       if (cancelled) return;
+      // Bail out if the Leaflet map was torn down underneath us (2D⇄3D swap)
+      // — calling setLatLng on a detached marker throws on `_leaflet_pos`.
+      if ((map as L.Map & { _removed?: boolean })._removed) return;
       const dt = Math.min((now - last) / 1000, 0.5);
       last = now;
       const positions = positionsRef.current;
@@ -158,8 +161,16 @@ export function BusLayer({ map, locations, offline }: BusLayerProps) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
-      group.clearLayers();
-      map.removeLayer(group);
+      // Guard against the map having been removed already (e.g. the 2D⇄3D
+      // swap) — touching a detached Leaflet map can throw on `_leaflet_pos`.
+      try {
+        if (map && !(map as L.Map & { _removed?: boolean })._removed) {
+          group.clearLayers();
+          map.removeLayer(group);
+        }
+      } catch {
+        /* ignore — map already torn down */
+      }
       markersRef.current = {};
       positionsRef.current = {};
     };
