@@ -38,6 +38,10 @@ import {
 } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { CAMPUS_CENTER } from "@/lib/constants";
+import { getCachedCount } from "@/lib/tileCache";
+
+// Minimum cached tiles before 3D map is considered ready
+const TILE_CACHE_READY_THRESHOLD = 20;
 
 interface UpcomingStop {
   name: string;
@@ -92,8 +96,24 @@ export default function Tracker() {
   const [mapMode, setMapMode] = useState<MapMode>(() =>
     localStorage.getItem("map-mode") === "dark" ? "dark" : "light"
   );
-  const [viewMode, setViewMode] = useState<TrackerView>(() => getInitialTrackerView());
+  const [viewMode, setViewMode] = useState<TrackerView>("2d"); // Default to 2D
+  const [hasEnoughCache, setHasEnoughCache] = useState(false);
   const boundsAppliedRef = useRef(false);
+
+  // Check if 3D map tiles are cached on mount
+  useEffect(() => {
+    getCachedCount().then((count) => {
+      setHasEnoughCache(count >= TILE_CACHE_READY_THRESHOLD);
+      // If enough cache exists, allow user to switch to 3D
+      if (count >= TILE_CACHE_READY_THRESHOLD) {
+        const saved = getInitialTrackerView();
+        // Only switch to 3D if explicitly saved as preferred
+        if (saved === "3d") {
+          setViewMode("3d");
+        }
+      }
+    });
+  }, []);
 
   // Remember the user's preferred map look across visits.
   useEffect(() => {
@@ -376,13 +396,19 @@ export default function Tracker() {
                 type="button"
                 onClick={() => switchView("3d")}
                 className={
-                  "rounded-lg px-3 py-1 transition-colors " +
+                  "rounded-lg px-3 py-1 transition-colors flex items-center gap-1 " +
                   (viewMode === "3d"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground")
                 }
               >
                 3D
+                {!hasEnoughCache && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Caching tiles..." />
+                )}
+                {hasEnoughCache && viewMode === "3d" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                )}
               </button>
             </div>
           </div>
