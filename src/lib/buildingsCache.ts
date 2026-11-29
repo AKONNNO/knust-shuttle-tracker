@@ -52,16 +52,8 @@ export async function getCachedBuildings(): Promise<unknown | null> {
       const req = tx.objectStore(STORE_NAME).get(CORE_BBOX_KEY);
       req.onsuccess = () => {
         const entry = req.result as BuildingsCacheEntry | undefined;
-        if (entry) {
-          // Check if cache is still valid (7 days)
-          const age = Date.now() - entry.cachedAt;
-          const maxAge = 7 * 24 * 60 * 60 * 1000;
-          if (age < maxAge) {
-            resolve(entry.data);
-            return;
-          }
-        }
-        resolve(null);
+        // Return cached data if available (cache is valid until server updates)
+        resolve(entry?.data ?? null);
       };
       req.onerror = () => resolve(null);
     });
