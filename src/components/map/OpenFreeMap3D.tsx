@@ -295,46 +295,34 @@ function ensureLayers(map: maplibregl.Map) {
     });
   }
 
-<<<<<<< HEAD
-  if (!map.getLayer("buses-icon")) {
-=======
   // Bus markers are drawn in three stacked layers so they read clearly even on
   // a busy basemap: a white contrast halo, a route-coloured disc underneath,
   // and a crisp bus icon on top that rotates with the driver's heading.
   if (!map.getLayer("buses-halo")) {
->>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
     map.addLayer({
       id: "buses-icon",
-      type: "symbol",
+      type: "circle",
       source: "buses",
-<<<<<<< HEAD
-      layout: {
-        "icon-image": BUS_IMAGE_ID,
-        "icon-size": 0.17,
-        // Billboard: the picture stands upright and always faces the camera.
-        "icon-rotation-alignment": "viewport",
-        "icon-pitch-alignment": "viewport",
-        "icon-allow-overlap": true,
-        "icon-ignore-placement": true,
-=======
       paint: {
         "circle-radius": ["case", ["get", "selected"], 26, 19],
         "circle-color": "#ffffff",
         "circle-opacity": 0.95,
         "circle-stroke-width": ["case", ["get", "selected"], 3, 0],
         "circle-stroke-color": "#0f7c41",
->>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
       },
+    });
+  }
+  if (!map.getLayer("buses-disc")) {
+    map.addLayer({
+      id: "buses-icon",
+      type: "circle",
+      source: "buses",
       paint: {
-<<<<<<< HEAD
-        "icon-opacity": ["case", ["get", "offline"], 0.45, 1],
-=======
         "circle-radius": ["case", ["get", "selected"], 20, 15],
         "circle-color": ["get", "color"],
         "circle-opacity": ["case", ["get", "offline"], 0.45, ["case", ["get", "selected"], 0.55, 0.85]],
         "circle-stroke-width": 2,
         "circle-stroke-color": "#ffffff",
->>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
       },
     });
   }
