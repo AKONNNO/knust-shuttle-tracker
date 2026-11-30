@@ -45,6 +45,15 @@ export const LOOP_WRAP_HYSTERESIS_M = 200;
 /** Default campus shuttle cruise speed used for ETA fallback (m/s). */
 export const FALLBACK_SPEED_MPS = 8;
 
+/**
+ * Public origin used for auth email links (reset + sign-up confirmation).
+ * Set `VITE_SITE_URL` to the deployed site so links sent from a preview or
+ * localhost session point at the real site — the URL must also be
+ * allow-listed in Supabase (Auth → URL Configuration → Redirect URLs).
+ */
+export const appOrigin = () =>
+  (import.meta.env.VITE_SITE_URL as string | undefined)?.trim() || window.location.origin;
+
 /** Stable auth redirect targets (built at runtime from the origin). */
 export const authUrls = (origin: string) => ({
   callback: new URL("/auth/callback", origin).href,

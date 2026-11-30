@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { edgeErrorMessage, normalizeEdgeData } from "@/lib/edgeErrors";
 import { useAuth } from "@/hooks/useAuth";
+import { appOrigin } from "@/lib/constants";
 import { ROLE_BADGE, ROLE_LABELS } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,7 +112,7 @@ export function DriversTab() {
   };
 
   const resetPassword = async (user: ManagedUser) => {
-    const resetUrl = new URL("/reset-password", window.location.origin).href;
+    const resetUrl = new URL("/reset-password", appOrigin()).href;
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
       redirectTo: resetUrl,
     });

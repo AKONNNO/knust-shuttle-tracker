@@ -47,6 +47,7 @@ See `.env.example`. All are optional:
 | `VITE_SUPABASE_URL`        | Supabase project URL (browser-safe)                            |
 | `VITE_SUPABASE_ANON_KEY`   | Supabase publishable key (browser-safe)                        |
 | `VITE_MAP_TILE_URL`        | Optional raster tile URL template to replace the OpenFreeMap basemap |
+| `VITE_SITE_URL`            | Public origin used for auth email links (reset/sign-up); must be allow-listed in Supabase Auth → URL Configuration |
 | `SUPABASE_URL`             | Server-only (Nitro + edges): Supabase project URL              |
 | `SUPABASE_SERVICE_ROLE_KEY`| Server-only secret client for backend writes                    |
 | `NITRO_CRON_SECRET`        | Guards the saved-stop notification cron (Nitro layer)           |
