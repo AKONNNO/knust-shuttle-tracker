@@ -57,7 +57,7 @@ function BusMarker({
   return (
     <group ref={group} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
       {/* school-bus icon: billboard sprite that always faces the camera */}
-      <sprite position={[0, 6.2, 0]} scale={[11, 11, 1]}>
+      <sprite position={[0, 8.6, 0]} scale={[17, 17, 1]}>
         <spriteMaterial
           map={getBusTexture()}
           color={isOffline ? "#9aa0a6" : "#ffffff"}
@@ -65,16 +65,21 @@ function BusMarker({
           depthWrite={false}
         />
       </sprite>
+      {/* white contrast ring so the bus pops against the ground */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[3.6, 4.5, 32]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={selected ? 0.95 : 0.7} side={THREE.DoubleSide} />
+      </mesh>
       {!isOffline && (
-        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[2.4, 3.2, 32]} />
-          <meshBasicMaterial color={color} transparent opacity={selected ? 0.5 : 0.22} side={THREE.DoubleSide} />
+          <meshBasicMaterial color={color} transparent opacity={selected ? 0.75 : 0.4} side={THREE.DoubleSide} />
         </mesh>
       )}
       {selected && (
-        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[3.4, 4.0, 32]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.85} side={THREE.DoubleSide} />
+        <mesh position={[0, 0.07, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[4.8, 5.4, 32]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.9} side={THREE.DoubleSide} />
         </mesh>
       )}
     </group>

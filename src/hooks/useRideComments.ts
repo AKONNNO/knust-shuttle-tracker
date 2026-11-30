@@ -12,33 +12,47 @@ interface RideCommentsState {
   removeComment: (id: string) => Promise<void>;
 }
 
+/** Merge + dedupe by id, sorted newest-first, capped so the thread stays light. */
+function mergeComments(current: RideComment[], incoming: RideComment[]): RideComment[] {
+  const map = new Map<string, RideComment>();
+  for (const c of incoming) if (c?.id) map.set(c.id, c);
+  for (const c of current) if (c?.id && !map.has(c.id)) map.set(c.id, c);
+  return [...map.values()]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 50);
+}
+
 /**
  * Live comment thread for a single ride (bus). Subscribes to realtime inserts
- * and deletes, so new remarks appear without a manual refresh.
+ * and deletes, and reconciles any dropped events with a slow poll. New rows are
+ * always merged (never replacing the thread), so a just-posted remark can't be
+ * wiped out by a stale initial fetch racing against the insert.
  */
 export function useRideComments(busId: string | null): RideCommentsState {
   const [comments, setComments] = useState<RideComment[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!busId) {
       setComments([]);
+      setLoading(false);
       return;
     }
-    setLoading(true);
     const { data, error } = await supabase
       .from("ride_comments")
       .select(COMMENT_SELECT)
       .eq("bus_id", busId)
       .order("created_at", { ascending: false })
       .limit(50);
-    if (!error) setComments((data ?? []) as RideComment[]);
+    if (!error) setComments((prev) => mergeComments(prev, (data ?? []) as RideComment[]));
     setLoading(false);
   }, [busId]);
 
   useEffect(() => {
+    setLoading(true);
     load();
+
     if (!busId) return;
 
     const chan = supabase
@@ -54,22 +68,21 @@ export function useRideComments(busId: string | null): RideCommentsState {
         (payload) => {
           if (payload.eventType === "INSERT") {
             const row = payload.new as RideComment | null;
-            if (!row) return;
-            setComments((prev) =>
-              [row, ...prev.filter((c) => c.id !== row.id)].slice(0, 50)
-            );
+            if (row?.id) setComments((prev) => mergeComments(prev, [row]));
           } else if (payload.eventType === "DELETE") {
-            const old = payload.old as { id?: string } | null;
-            const id = old?.id;
-            if (!id) return;
-            setComments((prev) => prev.filter((c) => c.id !== id));
+            const id = (payload.old as { id?: string } | null)?.id;
+            if (id) setComments((prev) => prev.filter((c) => c.id !== id));
           }
         }
       )
       .subscribe();
 
+    // Safety net: re-sync with the source of truth so no event is ever lost.
+    const poll = window.setInterval(load, 20_000);
+
     return () => {
       supabase.removeChannel(chan);
+      window.clearInterval(poll);
     };
   }, [busId, load]);
 
@@ -96,10 +109,7 @@ export function useRideComments(busId: string | null): RideCommentsState {
         .single();
       setSending(false);
       if (!error && data) {
-        const row = data as RideComment;
-        setComments((prev) =>
-          [row, ...prev.filter((c) => c.id !== row.id)].slice(0, 50)
-        );
+        setComments((prev) => mergeComments(prev, [data as RideComment]));
       }
       return !error;
     },

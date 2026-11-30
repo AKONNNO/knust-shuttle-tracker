@@ -17,7 +17,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // SPA fallback then answers with index.html and the Worker fails MIME checks).
 // Import the worker as a build asset and point MapLibre at it explicitly.
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
+import { CAMPUS_BOUNDS, CAMPUS_CENTER } from "@/lib/constants";
 import {
   getViewportTiles,
   cacheViewportTiles,
@@ -118,7 +118,8 @@ function busPoints(
   buses: LiveBusWithStops[],
   locations: Record<string, BusLocation>,
   offline: Record<string, boolean>,
-  colorFor: Record<string, string>
+  colorFor: Record<string, string>,
+  selectedBus: string | null
 ): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -134,6 +135,8 @@ function busPoints(
               id: b.id,
               name: b.name,
               offline: offline[b.id] ?? false,
+              selected: b.id === selectedBus,
+              heading: l.heading ?? 0,
               color: colorFor[b.routes?.id ?? ""] ?? "#E8A33D",
             },
           };
@@ -142,11 +145,108 @@ function busPoints(
   };
 }
 
+// Rounded-rect path helper (roundRect may be missing on older browsers).
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+// Draw a crisp, high-contrast bus icon (nose pointing north) on a transparent
+// canvas and hand it to MapLibre, so each bus reads as an actual shuttle
+// instead of a plain dot. The white casing keeps it visible on any basemap.
+function makeBusIconImage(): { width: number; height: number; data: Uint8ClampedArray } {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, size, size);
+
+  // Bus body — long axis vertical, nose (front) at north.
+  const body = { x: 24, y: 10, w: 80, h: 108, r: 26 };
+
+  // Wheels peek out at the four corners.
+  const wheel = (cx: number, cy: number, rad: number) => {
+    ctx.fillStyle = "#1f2937";
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#cbd5e1";
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  wheel(body.x + 16, body.y + 20, 9);
+  wheel(body.x + body.w - 16, body.y + 20, 9);
+  wheel(body.x + 16, body.y + body.h - 20, 9);
+  wheel(body.x + body.w - 16, body.y + body.h - 20, 9);
+
+  // White casing — guarantees the bus pops against any basemap.
+  rr(ctx, body.x - 8, body.y - 8, body.w + 16, body.h + 16, body.r + 8);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "rgba(20,20,20,0.35)";
+  ctx.stroke();
+
+  // Gold body.
+  rr(ctx, body.x, body.y, body.w, body.h, body.r);
+  ctx.fillStyle = "#F5A623";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#b45309";
+  ctx.stroke();
+
+  // Nose / windshield band near the front.
+  rr(ctx, body.x + 10, body.y + 6, body.w - 20, 24, 12);
+  ctx.fillStyle = "#233a4f";
+  ctx.fill();
+
+  // Headlights at the front.
+  ctx.fillStyle = "#fef9c3";
+  for (const hx of [body.x + 17, body.x + body.w - 17]) {
+    ctx.beginPath();
+    ctx.arc(hx, body.y + 13, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Side-window strips along the flanks.
+  ctx.fillStyle = "#9fdbff";
+  rr(ctx, body.x + 8, body.y + 44, 15, body.h - 68, 7);
+  ctx.fill();
+  rr(ctx, body.x + body.w - 23, body.y + 44, 15, body.h - 68, 7);
+  ctx.fill();
+
+  // Rear bumper.
+  ctx.fillStyle = "#b45309";
+  rr(ctx, body.x + 6, body.y + body.h - 14, body.w - 12, 6, 3);
+  ctx.fill();
+
+  return { width: size, height: size, data: ctx.getImageData(0, 0, size, size).data };
+}
+
+// Register the bus glyph once (idempotent) so the symbol layer can reference it.
+function ensureBusIcon(map: maplibregl.Map) {
+  if (map.hasImage("bus-icon")) return;
+  try {
+    map.addImage("bus-icon", makeBusIconImage());
+  } catch {
+    // Non-fatal — the halo + disc layers still render if the image fails.
+  }
+}
+
 // Build a source/layer once, then just swap data via React effects below.
 function ensureLayers(map: maplibregl.Map) {
   if (!map.getSource("routes")) map.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   if (!map.getSource("stops")) map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   if (!map.getSource("buses")) map.addSource("buses", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  ensureBusIcon(map);
 
   if (!map.getLayer("routes-line")) {
     map.addLayer({
@@ -195,11 +295,19 @@ function ensureLayers(map: maplibregl.Map) {
     });
   }
 
+<<<<<<< HEAD
   if (!map.getLayer("buses-icon")) {
+=======
+  // Bus markers are drawn in three stacked layers so they read clearly even on
+  // a busy basemap: a white contrast halo, a route-coloured disc underneath,
+  // and a crisp bus icon on top that rotates with the driver's heading.
+  if (!map.getLayer("buses-halo")) {
+>>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
     map.addLayer({
       id: "buses-icon",
       type: "symbol",
       source: "buses",
+<<<<<<< HEAD
       layout: {
         "icon-image": BUS_IMAGE_ID,
         "icon-size": 0.17,
@@ -208,9 +316,45 @@ function ensureLayers(map: maplibregl.Map) {
         "icon-pitch-alignment": "viewport",
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
+=======
+      paint: {
+        "circle-radius": ["case", ["get", "selected"], 26, 19],
+        "circle-color": "#ffffff",
+        "circle-opacity": 0.95,
+        "circle-stroke-width": ["case", ["get", "selected"], 3, 0],
+        "circle-stroke-color": "#0f7c41",
+>>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
       },
       paint: {
+<<<<<<< HEAD
         "icon-opacity": ["case", ["get", "offline"], 0.45, 1],
+=======
+        "circle-radius": ["case", ["get", "selected"], 20, 15],
+        "circle-color": ["get", "color"],
+        "circle-opacity": ["case", ["get", "offline"], 0.45, ["case", ["get", "selected"], 0.55, 0.85]],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+>>>>>>> aa199582e1b555e6b540e82046dd0077f122a873
+      },
+    });
+  }
+  if (!map.getLayer("buses-icon")) {
+    map.addLayer({
+      id: "buses-icon",
+      type: "symbol",
+      source: "buses",
+      layout: {
+        "icon-image": "bus-icon",
+        // Slightly bigger + more opaque for the bus you've selected.
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 15.5, 0.22, 17.5, 0.3, 19.5, 0.38],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-rotation-alignment": "map",
+        "icon-rotate": ["get", "heading"],
+        "icon-offset": [0, 0],
+      },
+      paint: {
+        "icon-opacity": ["case", ["get", "offline"], 0.45, ["case", ["get", "selected"], 1, 0.92]],
       },
     });
   }
@@ -256,7 +400,11 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 
   // Only add the extrusion if that vector source actually carries building
   // data; otherwise adding a layer referencing a missing source-layer throws.
-  const hasBuildingLayer = (style.layers || []).some(
+  const vectorLayers = (style.layers || []) as Array<{
+    source?: string;
+    "source-layer"?: string;
+  }>;
+  const hasBuildingLayer = vectorLayers.some(
     (l) => l.source === vectorSource && l["source-layer"] === "building"
   );
   if (!hasBuildingLayer) return;
@@ -422,13 +570,12 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       style: initialStyle,
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
       zoom: 17.4,
-      minZoom: DEFAULT_MIN_ZOOM,
+      minZoom: 15.4,
       pitch: 58,
       bearing: -18,
-      maxBounds: [
-        [CAMPUS_CENTER.lng - 0.05, CAMPUS_CENTER.lat - 0.05],
-        [CAMPUS_CENTER.lng + 0.05, CAMPUS_CENTER.lat + 0.05],
-      ],
+      // Lock the 3D view to the campus footprint so panning/zooming can't
+      // wander off the shuttle network and into the surrounding city.
+      maxBounds: CAMPUS_BOUNDS,
       attributionControl: false,
     });
 
@@ -525,6 +672,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       if (id) propsRef.current.onSelectBus(id);
       map.flyTo({ center: e.lngLat, zoom: Math.max(map.getZoom(), 17.8), essential: true });
     });
+    // The bus icon sits above the coloured disc, so clicks landing on the icon
+    // must still select the bus rather than falling through.
+    map.on("click", "buses-icon", (e) => {
+      const id = String((e.features?.[0]?.properties?.id as string) ?? "");
+      if (id) propsRef.current.onSelectBus(id);
+      map.flyTo({ center: e.lngLat, zoom: Math.max(map.getZoom(), 17.8), essential: true });
+    });
     map.on("click", "stops-casing", (e) => {
       const id = String((e.features?.[0]?.properties?.id as string) ?? "");
       propsRef.current.onSelectStop(id);
@@ -563,7 +717,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       stopPoints(p.stops, p.selectedStop)
     );
     (map.getSource("buses") as maplibregl.GeoJSONSource | undefined)?.setData(
-      busPoints(p.buses, p.locations, p.offline, p.colorFor)
+      busPoints(p.buses, p.locations, p.offline, p.colorFor, p.selectedBus)
     );
   }
 

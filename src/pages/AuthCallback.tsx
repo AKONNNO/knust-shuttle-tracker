@@ -13,8 +13,24 @@ export default function AuthCallback() {
     let cancelled = false;
 
     const finish = async () => {
-      // PKCE/OTP flow: supabase-js turns the `code`/hash in the URL into a session.
-      const { data, error: sessionErr } = await supabase.auth.getSession();
+      // PKCE/OTP flow: supabase-js turns the `code` (query) or URL hash into a session.
+      const params = new URLSearchParams(window.location.search);
+      const isRecovery =
+        params.get("type") === "recovery" ||
+        params.get("type") === "invite";
+      const code = params.get("code");
+
+      let { data, error: sessionErr } = await supabase.auth.getSession();
+
+      // Recovery / magic links may carry a one-time code that hasn't been
+      // exchanged yet — do it here so we always end up with a real session.
+      if (!data.session && code) {
+        const exchanged = await supabase.auth.exchangeCodeForSession(code);
+        sessionErr = exchanged.error;
+        data = exchanged.data;
+        // Drop the spent code from the URL (keeps refresh from replaying it).
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
 
       if (cancelled) return;
 
@@ -22,11 +38,6 @@ export default function AuthCallback() {
         setError(sessionErr.message);
         return;
       }
-
-      const params = new URLSearchParams(window.location.search);
-      const isRecovery =
-        params.get("type") === "recovery" ||
-        params.get("type") === "invite";
 
       const session = data.session;
       if (!session) {

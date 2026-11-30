@@ -202,7 +202,7 @@ export default function Driver() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Driver Console</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {myBus.name} · current shift
+            {activeTrip ? "Your shift is live on the tracker" : "Ready to roll — you're assigned below"}
           </p>
         </div>
         <Badge
@@ -214,6 +214,35 @@ export default function Driver() {
         >
           <span className={"h-1.5 w-1.5 rounded-full " + (activeTrip ? "bg-white" : "bg-zinc-400")} />
           {activeTrip ? "On duty" : "Idle"}
+        </Badge>
+      </div>
+
+      {/* Assigned shuttle — the shuttle this driver owns, updated live by admins. */}
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-primary/[0.07] px-4 py-3.5 shadow-sm">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-md">
+          <BusIcon className="h-6 w-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-primary">Assigned shuttle</p>
+          <p className="text-lg font-extrabold tracking-tight leading-tight truncate">{myBus.name}</p>
+          <p className="text-xs text-muted-foreground truncate">
+            {myBus.routes?.name ?? "No route assigned"}
+            {myBus.is_active ? " · visible to students on the tracker" : " · hidden from the tracker"}
+          </p>
+        </div>
+        <Badge
+          className={
+            myBus.is_active
+              ? "border-transparent bg-emerald-100 text-emerald-800 gap-1.5"
+              : "border-transparent bg-muted text-muted-foreground gap-1.5"
+          }
+        >
+          <span
+            className={
+              "h-1.5 w-1.5 rounded-full " + (myBus.is_active ? "bg-emerald-500" : "bg-zinc-400")
+            }
+          />
+          {myBus.is_active ? "Live on tracker" : "Hidden"}
         </Badge>
       </div>
 
