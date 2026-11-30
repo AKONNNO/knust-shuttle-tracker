@@ -384,7 +384,11 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 
   // Only add the extrusion if that vector source actually carries building
   // data; otherwise adding a layer referencing a missing source-layer throws.
-  const hasBuildingLayer = (style.layers || []).some(
+  const vectorLayers = (style.layers || []) as Array<{
+    source?: string;
+    "source-layer"?: string;
+  }>;
+  const hasBuildingLayer = vectorLayers.some(
     (l) => l.source === vectorSource && l["source-layer"] === "building"
   );
   if (!hasBuildingLayer) return;

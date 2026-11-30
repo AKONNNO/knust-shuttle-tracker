@@ -104,7 +104,7 @@ export function useDriverSession(): DriverSessionState {
         .maybeSingle(),
     ]);
 
-    const bus = (buses ?? null) as DriverBus | null;
+    const bus = (buses ?? null) as unknown as DriverBus | null;
     const trip = (trips ?? null) as Trip | null;
     myBusRef.current = bus;
     tripRef.current = trip;
