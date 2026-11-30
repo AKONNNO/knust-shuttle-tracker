@@ -17,7 +17,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // SPA fallback then answers with index.html and the Worker fails MIME checks).
 // Import the worker as a build asset and point MapLibre at it explicitly.
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { CAMPUS_CENTER, DEFAULT_MIN_ZOOM } from "@/lib/constants";
+import { CAMPUS_BOUNDS, CAMPUS_CENTER } from "@/lib/constants";
 import {
   getViewportTiles,
   cacheViewportTiles,
@@ -114,7 +114,8 @@ function busPoints(
   buses: LiveBusWithStops[],
   locations: Record<string, BusLocation>,
   offline: Record<string, boolean>,
-  colorFor: Record<string, string>
+  colorFor: Record<string, string>,
+  selectedBus: string | null
 ): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -130,6 +131,8 @@ function busPoints(
               id: b.id,
               name: b.name,
               offline: offline[b.id] ?? false,
+              selected: b.id === selectedBus,
+              heading: l.heading ?? 0,
               color: colorFor[b.routes?.id ?? ""] ?? "#E8A33D",
             },
           };
@@ -143,6 +146,7 @@ function ensureLayers(map: maplibregl.Map) {
   if (!map.getSource("routes")) map.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   if (!map.getSource("stops")) map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   if (!map.getSource("buses")) map.addSource("buses", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  ensureBusIcon(map);
 
   if (!map.getLayer("routes-line")) {
     map.addLayer({
@@ -191,15 +195,20 @@ function ensureLayers(map: maplibregl.Map) {
     });
   }
 
+  // Bus markers are drawn in three stacked layers so they read clearly even on
+  // a busy basemap: a white contrast halo, a route-coloured disc underneath,
+  // and a crisp bus icon on top that rotates with the driver's heading.
   if (!map.getLayer("buses-halo")) {
     map.addLayer({
       id: "buses-halo",
       type: "circle",
       source: "buses",
       paint: {
-        "circle-radius": 15,
+        "circle-radius": ["case", ["get", "selected"], 26, 19],
         "circle-color": "#ffffff",
-        "circle-opacity": 0.9,
+        "circle-opacity": 0.95,
+        "circle-stroke-width": ["case", ["get", "selected"], 3, 0],
+        "circle-stroke-color": "#0f7c41",
       },
     });
   }
@@ -209,11 +218,31 @@ function ensureLayers(map: maplibregl.Map) {
       type: "circle",
       source: "buses",
       paint: {
-        "circle-radius": 12,
+        "circle-radius": ["case", ["get", "selected"], 20, 15],
         "circle-color": ["get", "color"],
-        "circle-opacity": ["case", ["get", "offline"], 0.5, 1],
+        "circle-opacity": ["case", ["get", "offline"], 0.45, ["case", ["get", "selected"], 0.55, 0.85]],
         "circle-stroke-width": 2,
         "circle-stroke-color": "#ffffff",
+      },
+    });
+  }
+  if (!map.getLayer("buses-icon")) {
+    map.addLayer({
+      id: "buses-icon",
+      type: "symbol",
+      source: "buses",
+      layout: {
+        "icon-image": "bus-icon",
+        // Slightly bigger + more opaque for the bus you've selected.
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 15.5, 0.22, 17.5, 0.3, 19.5, 0.38],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-rotation-alignment": "map",
+        "icon-rotate": ["get", "heading"],
+        "icon-offset": [0, 0],
+      },
+      paint: {
+        "icon-opacity": ["case", ["get", "offline"], 0.45, ["case", ["get", "selected"], 1, 0.92]],
       },
     });
   }
@@ -425,13 +454,12 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       style: initialStyle,
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
       zoom: 17.4,
-      minZoom: DEFAULT_MIN_ZOOM,
+      minZoom: 15.4,
       pitch: 58,
       bearing: -18,
-      maxBounds: [
-        [CAMPUS_CENTER.lng - 0.05, CAMPUS_CENTER.lat - 0.05],
-        [CAMPUS_CENTER.lng + 0.05, CAMPUS_CENTER.lat + 0.05],
-      ],
+      // Lock the 3D view to the campus footprint so panning/zooming can't
+      // wander off the shuttle network and into the surrounding city.
+      maxBounds: CAMPUS_BOUNDS,
       attributionControl: false,
     });
 
