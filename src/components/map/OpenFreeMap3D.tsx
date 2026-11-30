@@ -55,6 +55,10 @@ interface OpenFreeMap3DProps {
 const LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
+// Bus marker picture (a flaticon PNG served same-origin via /api/bus-icon).
+const BUS_IMAGE_ID = "bus-icon";
+const BUS_ICON_URL = "/api/bus-icon";
+
 // Must run before any Map is constructed — module evaluation happens first.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -191,29 +195,22 @@ function ensureLayers(map: maplibregl.Map) {
     });
   }
 
-  if (!map.getLayer("buses-halo")) {
+  if (!map.getLayer("buses-icon")) {
     map.addLayer({
-      id: "buses-halo",
-      type: "circle",
+      id: "buses-icon",
+      type: "symbol",
       source: "buses",
-      paint: {
-        "circle-radius": 15,
-        "circle-color": "#ffffff",
-        "circle-opacity": 0.9,
+      layout: {
+        "icon-image": BUS_IMAGE_ID,
+        "icon-size": 0.17,
+        // Billboard: the picture stands upright and always faces the camera.
+        "icon-rotation-alignment": "viewport",
+        "icon-pitch-alignment": "viewport",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
       },
-    });
-  }
-  if (!map.getLayer("buses-dot")) {
-    map.addLayer({
-      id: "buses-dot",
-      type: "circle",
-      source: "buses",
       paint: {
-        "circle-radius": 12,
-        "circle-color": ["get", "color"],
-        "circle-opacity": ["case", ["get", "offline"], 0.5, 1],
-        "circle-stroke-width": 2,
-        "circle-stroke-color": "#ffffff",
+        "icon-opacity": ["case", ["get", "offline"], 0.45, 1],
       },
     });
   }
@@ -439,6 +436,20 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     map.dragRotate.enable();
     map.touchZoomRotate.enableRotation();
 
+    // Lazily fetch the bus picture the first time a layer references it — and
+    // again after light/dark style swaps, which wipe manually added images.
+    map.on("styleimagemissing", (e) => {
+      if (e.id !== BUS_IMAGE_ID || map.hasImage(BUS_IMAGE_ID)) return;
+      map
+        .loadImage(BUS_ICON_URL)
+        .then((res) => {
+          if (!map.hasImage(BUS_IMAGE_ID)) {
+            map.addImage(BUS_IMAGE_ID, res.data, { pixelRatio: 2 });
+          }
+        })
+        .catch(() => { /* picture unavailable — buses render without the icon */ });
+    });
+
     // Track when map is fully ready
     map.on("load", () => {
       loadedOnceRef.current = true;
@@ -509,7 +520,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     map.on("zoomend", onMapMove);
 
     // Selection + fly-to helpers.
-    map.on("click", "buses-dot", (e) => {
+    map.on("click", "buses-icon", (e) => {
       const id = String((e.features?.[0]?.properties?.id as string) ?? "");
       if (id) propsRef.current.onSelectBus(id);
       map.flyTo({ center: e.lngLat, zoom: Math.max(map.getZoom(), 17.8), essential: true });
