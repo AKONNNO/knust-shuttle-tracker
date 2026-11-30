@@ -69,6 +69,9 @@ function CameraRig({ desired }: { desired: [number, number, number] }) {
     c.target.x += (desiredRef.current[0] - c.target.x) * t;
     c.target.y += (desiredRef.current[1] - c.target.y) * t;
     c.target.z += (desiredRef.current[2] - c.target.z) * t;
+    // Keep the orbit point inside the campus footprint so users can't pan
+    // away from the shuttle network and out onto endless empty ground.
+    clampTargetWithin(CAMPUS_WORLD_BOUNDS, c.target);
   });
   return null;
 }

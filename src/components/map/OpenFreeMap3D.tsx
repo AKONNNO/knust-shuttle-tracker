@@ -638,6 +638,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       if (id) propsRef.current.onSelectBus(id);
       map.flyTo({ center: e.lngLat, zoom: Math.max(map.getZoom(), 17.8), essential: true });
     });
+    // The bus icon sits above the coloured disc, so clicks landing on the icon
+    // must still select the bus rather than falling through.
+    map.on("click", "buses-icon", (e) => {
+      const id = String((e.features?.[0]?.properties?.id as string) ?? "");
+      if (id) propsRef.current.onSelectBus(id);
+      map.flyTo({ center: e.lngLat, zoom: Math.max(map.getZoom(), 17.8), essential: true });
+    });
     map.on("click", "stops-casing", (e) => {
       const id = String((e.features?.[0]?.properties?.id as string) ?? "");
       propsRef.current.onSelectStop(id);
