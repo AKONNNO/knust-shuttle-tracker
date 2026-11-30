@@ -204,8 +204,15 @@ the admin dashboard at any time.
 
 - Client + Nitro deploy to Vercel (`vercel.json` provided); Edge Functions run
   in Supabase and deploy automatically with the project.
-- The `Providers`/URL configuration must allow your deployment origin (and the
-  local preview origin) for `/auth/callback` and `/reset-password` redirects.
+- Auth email links (password reset, sign-up confirmation) target `VITE_SITE_URL`.
+  On Vercel the build derives it automatically from the project's production
+  domain (`VERCEL_PROJECT_PRODUCTION_URL`), so resets sent from a preview or
+  localhost session still land on production. Set `VITE_SITE_URL` explicitly
+  (Vercel env vars or `.env`) to override — e.g. for a specific custom domain.
+- Supabase Auth → URL Configuration must allow every redirect origin: set the
+  **Site URL** to the production URL and add `https://<your-domain>/**` (plus
+  localhost for dev) under **Redirect URLs**. A `redirect_to` that isn't
+  allow-listed makes Supabase fall back to the Site URL instead.
 - Road snap + walk distance depend on the Nitro API being reachable from the
   client (same origin in dev/preview).
 - Push notifications need the `notify-saved-stops` cron to run in production and
