@@ -15,6 +15,28 @@ import { TransitLayer3D } from "./TransitLayer3D";
 import { SceneAttribution } from "./SceneAttribution";
 import { BuildingInfoPanel } from "./BuildingInfoPanel";
 import { projectToWorld, SCENE_PALETTE } from "./tracker-3d";
+import { CAMPUS_BOUNDS } from "@/lib/constants";
+
+// The R3F fallback scene is an equirectangular projection of the campus, so we
+// convert the same CAMPUS_BOUNDS box into world [x, z] to keep the orbit target
+// (and therefore the user's view) locked to the campus footprint.
+const CAMPUS_WORLD_BOUNDS = (() => {
+  const [minLon, minLat] = [CAMPUS_BOUNDS[0][0], CAMPUS_BOUNDS[0][1]];
+  const [maxLon, maxLat] = [CAMPUS_BOUNDS[1][0], CAMPUS_BOUNDS[1][1]];
+  const [swX, swZ] = projectToWorld(minLat, minLon);
+  const [neX, neZ] = projectToWorld(maxLat, maxLon);
+  return {
+    minX: Math.min(swX, neX),
+    maxX: Math.max(swX, neX),
+    minZ: Math.min(swZ, neZ),
+    maxZ: Math.max(swZ, neZ),
+  };
+})();
+
+function clampTargetWithin(b: typeof CAMPUS_WORLD_BOUNDS, target: { x: number; y: number; z: number }) {
+  target.x = Math.min(b.maxX, Math.max(b.minX, target.x));
+  target.z = Math.min(b.maxZ, Math.max(b.minZ, target.z));
+}
 
 interface Campus3DSceneProps {
   mode: "light" | "dark";
