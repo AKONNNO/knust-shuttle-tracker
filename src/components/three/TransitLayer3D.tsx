@@ -1,5 +1,5 @@
 // Live transit in the 3D scene: route polylines, clickable stop pins and live
-// shuttle markers (coloured by route, heading-aware, offline → gray). All
+// bus icons (billboard sprites, route-coloured halo, offline → gray). All
 // positions use the same equirectangular projection as the buildings so transit
 // aligns exactly with the blocks.
 
@@ -7,7 +7,6 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
-import { headingToYaw } from "@/lib/osm/projection";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { lineToPoints } from "@/lib/geo";
 import { projectToWorld, SCENE_PALETTE } from "./tracker-3d";
@@ -29,14 +28,12 @@ interface TransitLayer3DProps {
 }
 
 function BusMarker({
-  bus,
   location,
   offline: isOffline,
   color,
   selected,
   onSelect,
 }: {
-  bus: LiveBusWithStops;
   location: BusLocation;
   offline: boolean;
   color: string;
@@ -44,14 +41,9 @@ function BusMarker({
   onSelect: () => void;
 }) {
   const group = useRef<THREE.Group>(null);
-  const target = useRef({ x: 0, y: 0.55, z: 0, yaw: 0 });
+  const target = useRef({ x: 0, y: 0, z: 0 });
   const [px, pz] = projectToWorld(location.lat, location.lng);
-  target.current = {
-    x: px,
-    y: 0.55,
-    z: pz,
-    yaw: headingToYaw(location.heading ?? 0),
-  };
+  target.current = { x: px, y: 0, z: pz };
 
   useFrame((_, dt) => {
     const g = group.current;
@@ -60,50 +52,28 @@ function BusMarker({
     g.position.x += (target.current.x - g.position.x) * t;
     g.position.y += (target.current.y - g.position.y) * t;
     g.position.z += (target.current.z - g.position.z) * t;
-    // shortest-angle heading spin
-    const d = ((target.current.yaw - g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    g.rotation.y += d * t;
   });
 
   return (
     <group ref={group} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
-      {/* body */}
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[2.6, 1.3, 6.4]} />
-        <meshStandardMaterial color={isOffline ? "#7a7d80" : color} roughness={0.6} metalness={0.15} />
-      </mesh>
-      {/* front windshield (facing +z = north) */}
-      <mesh position={[0, 0.35, 3.22]}>
-        <boxGeometry args={[0.1, 0.7, 0.5]} />
-        <meshStandardMaterial color="#cfe6ff" emissive="#9cc4e2" emissiveIntensity={0.2} />
-      </mesh>
-      {/* roof stripe */}
-      <mesh position={[0, 0.68, 0]}>
-        <boxGeometry args={[2.9, 0.18, 5.6]} />
-        <meshStandardMaterial color={isOffline ? "#8a8d90" : color} roughness={0.4} />
-      </mesh>
-      {/* wheels */}
-      {[-1.7, 1.7].map((z) => (
-        <group key={z} position={[0, -0.55, z]}>
-          <mesh position={[-1.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} />
-            <meshStandardMaterial color="#222" />
-          </mesh>
-          <mesh position={[1.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.5, 0.5, 0.3, 12]} />
-            <meshStandardMaterial color="#222" />
-          </mesh>
-        </group>
-      ))}
+      {/* school-bus icon: billboard sprite that always faces the camera */}
+      <sprite position={[0, 6.2, 0]} scale={[11, 11, 1]}>
+        <spriteMaterial
+          map={getBusTexture()}
+          color={isOffline ? "#9aa0a6" : "#ffffff"}
+          transparent
+          depthWrite={false}
+        />
+      </sprite>
       {!isOffline && (
         <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[2.1, 2.7, 32]} />
+          <ringGeometry args={[2.4, 3.2, 32]} />
           <meshBasicMaterial color={color} transparent opacity={selected ? 0.5 : 0.22} side={THREE.DoubleSide} />
         </mesh>
       )}
       {selected && (
         <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[2.9, 3.4, 32]} />
+          <ringGeometry args={[3.4, 4.0, 32]} />
           <meshBasicMaterial color="#ffffff" transparent opacity={0.85} side={THREE.DoubleSide} />
         </mesh>
       )}
@@ -206,7 +176,6 @@ export function TransitLayer3D({
         return (
           <BusMarker
             key={b.id}
-            bus={b}
             location={loc}
             offline={offline[b.id] ?? false}
             color={colorFor[b.routes?.id ?? ""] ?? colorFor[Object.keys(colorFor)[0]] ?? "#E8A33D"}
@@ -245,4 +214,16 @@ function getPinTexture(color: string): THREE.Texture {
     pinTexture = tex;
   }
   return pinTexture;
+}
+
+// Cached school-bus icon texture. Served same-origin via /api/bus-icon so the
+// flaticon CDN's CORS policy can't block the WebGL texture upload.
+let busTexture: THREE.Texture | null = null;
+function getBusTexture(): THREE.Texture {
+  if (!busTexture) {
+    const tex = new THREE.TextureLoader().load("/api/bus-icon");
+    tex.colorSpace = THREE.SRGBColorSpace;
+    busTexture = tex;
+  }
+  return busTexture;
 }
