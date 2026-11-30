@@ -1,26 +1,79 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bus, KeyRound, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { Bus, KeyRound, CheckCircle2, Eye, EyeOff, AlertTriangle, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+type Screen = "preparing" | "ready" | "error" | "done";
+
 export default function ResetPassword() {
   const navigate = useNavigate();
+  const [screen, setScreen] = useState<Screen>("preparing");
+  const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
 
-  // Recovery links land here with a session already established (type=recovery).
+  // Establish the recovery session. Password-reset email links arrive here with
+  // a one-time `?code=` (PKCE) that must be exchanged before the new-password
+  // form can be shown. Older hash-based links are picked up by getSession().
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) navigate("/login", { replace: true });
+    let cancelled = false;
+    let finalized = false;
+
+    const ready = () => {
+      if (cancelled || finalized) return;
+      finalized = true;
+      setScreen("ready");
+    };
+    const fail = (message: string) => {
+      if (cancelled || finalized) return;
+      finalized = true;
+      setError(message);
+      setScreen("error");
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+
+    // If a session ever arrives async (hash tokens, auto sign-in after the
+    // exchange), switch to the form as soon as we're signed in.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (nextSession) ready();
     });
-  }, [navigate]);
+
+    (async () => {
+      if (code) {
+        const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+        if (cancelled) return;
+        if (exchangeErr) {
+          fail(exchangeErr.message);
+          return;
+        }
+        // Code is spent — clean the query params so a refresh doesn't replay it.
+        window.history.replaceState({}, document.title, "/reset-password");
+        ready();
+        return;
+      }
+
+      const { data } = await supabase.auth.getSession();
+      if (cancelled) return;
+      if (data.session) {
+        ready();
+      } else {
+        fail("This password-reset link is invalid or has expired.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,14 +86,15 @@ export default function ResetPassword() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error: err } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (error) {
-      toast.error(error.message);
+    if (err) {
+      toast.error(err.message);
       return;
     }
-    setDone(true);
-    toast.success("Password updated. Sign in with your new password.");
+    // End the recovery session so the user signs in fresh with the new password.
+    await supabase.auth.signOut();
+    setScreen("done");
   };
 
   return (
@@ -59,18 +113,29 @@ export default function ResetPassword() {
         </div>
 
         <div className="rounded-2xl border border-border/70 bg-card p-6 shadow-[0_14px_40px_-18px_rgba(20,60,40,0.35)]">
-          {done ? (
-            <div className="py-6 text-center space-y-3">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
-              <h2 className="font-extrabold text-xl tracking-tight">All set!</h2>
-              <p className="text-sm text-muted-foreground">
-                Your password has been updated. Sign in to continue.
+          {screen === "preparing" && (
+            <div className="py-8 text-center space-y-3">
+              <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm font-semibold text-muted-foreground">
+                Preparing your secure reset link…
               </p>
+            </div>
+          )}
+
+          {screen === "error" && (
+            <div className="py-6 text-center space-y-3">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-red-100 text-red-700">
+                <AlertTriangle className="h-6 w-6" />
+              </span>
+              <h2 className="font-extrabold text-xl tracking-tight">Link problem</h2>
+              <p className="text-sm text-muted-foreground">{error}</p>
               <Button className="w-full mt-3" onClick={() => navigate("/login")}>
-                Go to sign in
+                Back to sign in
               </Button>
             </div>
-          ) : (
+          )}
+
+          {screen === "ready" && (
             <form onSubmit={submit} className="space-y-4">
               <div className="text-center">
                 <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-amber-100 text-amber-700">
@@ -133,6 +198,19 @@ export default function ResetPassword() {
                 {busy ? "Updating…" : "Update password"}
               </Button>
             </form>
+          )}
+
+          {screen === "done" && (
+            <div className="py-6 text-center space-y-3">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
+              <h2 className="font-extrabold text-xl tracking-tight">All set!</h2>
+              <p className="text-sm text-muted-foreground">
+                Your password has been updated. Sign in with your new password.
+              </p>
+              <Button className="w-full mt-3" onClick={() => navigate("/login")}>
+                Go to sign in
+              </Button>
+            </div>
           )}
         </div>
       </div>

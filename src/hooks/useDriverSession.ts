@@ -16,9 +16,12 @@ import {
   totalLineLength,
 } from "@/lib/geo";
 
+/** A bus joined with its assigned route name for the driver console. */
+export type DriverBus = Bus & { routes: { name: string } | null };
+
 interface DriverSessionState {
-  /** The bus assigned to this driver (first active match). */
-  myBus: Bus | null;
+  /** The bus assigned to this driver (even when hidden from the tracker). */
+  myBus: DriverBus | null;
   activeTrip: Trip | null;
   position: ReturnType<typeof useGeolocation>["position"];
   gpsError: string | null;
@@ -44,7 +47,7 @@ interface DriverSessionState {
 export function useDriverSession(): DriverSessionState {
   const { session } = useAuth();
   const user = session?.user ?? null;
-  const [myBus, setMyBus] = useState<Bus | null>(null);
+  const [myBus, setMyBus] = useState<DriverBus | null>(null);
   const [activeTrip, setActiveTrip] = useState<Trip | null>(null);
   const [loading, setLoading] = useState(true);
   const [cumulativeMeters, setCumulativeMeters] = useState(0);
@@ -59,7 +62,7 @@ export function useDriverSession(): DriverSessionState {
   const { position, error: gpsError } = useGeolocation(true);
 
   // Refs that don't need to re-render.
-  const myBusRef = useRef<Bus | null>(null);
+  const myBusRef = useRef<DriverBus | null>(null);
   const tripRef = useRef<Trip | null>(null);
   const metersRef = useRef(0);
   const lastPosRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -88,9 +91,8 @@ export function useDriverSession(): DriverSessionState {
     const [{ data: buses }, { data: trips }] = await Promise.all([
       supabase
         .from("buses")
-        .select("id, name, route_id, driver_id, is_active, created_at")
+        .select("id, name, route_id, driver_id, is_active, created_at, routes(name)")
         .eq("driver_id", user.id)
-        .eq("is_active", true)
         .maybeSingle(),
       supabase
         .from("trips")
@@ -102,7 +104,7 @@ export function useDriverSession(): DriverSessionState {
         .maybeSingle(),
     ]);
 
-    const bus = (buses ?? null) as Bus | null;
+    const bus = (buses ?? null) as DriverBus | null;
     const trip = (trips ?? null) as Trip | null;
     myBusRef.current = bus;
     tripRef.current = trip;
@@ -124,6 +126,23 @@ export function useDriverSession(): DriverSessionState {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Keep the assignment live: pick up admin changes in realtime and re-sync
+  // periodically so the driver always sees which shuttle they own.
+  useEffect(() => {
+    if (!user?.id) return;
+    const chan = supabase
+      .channel("driver-assignment")
+      .on("postgres_changes", { event: "*", schema: "public", table: "buses" }, () => {
+        refresh();
+      })
+      .subscribe();
+    const poll = window.setInterval(refresh, 30_000);
+    return () => {
+      supabase.removeChannel(chan);
+      window.clearInterval(poll);
+    };
+  }, [user?.id, refresh]);
 
   // Load the assigned route's geometry + ordered stops for progress/completion math.
   useEffect(() => {
