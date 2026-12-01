@@ -114,6 +114,7 @@ function stopPoints(stops: Stop[], selectedStop: string | null): GeoJSON.Feature
 function busPoints(
   buses: LiveBusWithStops[],
   locations: Record<string, BusLocation>,
+  snap: Record<string, [number, number]>,
   offline: Record<string, boolean>,
   colorFor: Record<string, string>,
   selectedBus: string | null
@@ -125,9 +126,10 @@ function busPoints(
       .map(
         (b): PtFeature => {
           const l = locations[b.id];
+          const [lng, lat] = snap[b.id] ?? [l.lng, l.lat];
           return {
             type: "Feature",
-            geometry: { type: "Point", coordinates: [l.lng, l.lat] },
+            geometry: { type: "Point", coordinates: [lng, lat] },
             properties: {
               id: b.id,
               name: b.name,
@@ -279,25 +281,61 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 }
 
 /**
- * Elevation (metres) for a shuttle at lng/lat: when the position falls inside
- * a rendered 3D building, lift the shuttle onto that building's roof (tallest
- * hit + a little clearance) so it never renders buried inside the extrusion.
+ * If a shuttle's position falls inside a rendered 3D building, snap it to the
+ * closest point on the closest road (vector `transportation` features) so it
+ * never renders buried inside a building. Returns the original coords when it
+ * is not inside a building or no road is found nearby.
  */
-function shuttleAltitude(map: maplibregl.Map, lng: number, lat: number): number {
-  if (!map.getLayer("3d-buildings")) return 0;
+function snapToRoadIfInsideBuilding(map: maplibregl.Map, lng: number, lat: number): [number, number] {
   try {
+    if (!map.getLayer("3d-buildings")) return [lng, lat];
     const p = map.project([lng, lat]);
-    const hits = map.queryRenderedFeatures([[p.x - 3, p.y - 3], [p.x + 3, p.y + 3]], {
+    const inside = map.queryRenderedFeatures([[p.x - 3, p.y - 3], [p.x + 3, p.y + 3]], {
       layers: ["3d-buildings"],
     });
-    let height = 0;
-    for (const f of hits) {
-      const h = f.properties?.render_height ?? f.properties?.height;
-      if (typeof h === "number" && h > height) height = h;
+    if (inside.length === 0) return [lng, lat];
+
+    // Search a generous screen box around the shuttle for roads.
+    const R = 160; // px — ~100 m at campus zooms
+    const roads = map
+      .queryRenderedFeatures([[p.x - R, p.y - R], [p.x + R, p.y + R]])
+      .filter((f) => f.sourceLayer === "transportation" && (f.geometry.type === "LineString" || f.geometry.type === "MultiLineString"));
+    if (roads.length === 0) return [lng, lat];
+
+    // Closest point on any road segment, measured in a local metre frame.
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const toM = (clng: number, clat: number) => ({
+      x: (clng - lng) * 111320 * cosLat,
+      y: (clat - lat) * 110540,
+    });
+    let best: { d: number; lng: number; lat: number } | null = null;
+    for (const f of roads) {
+      const g = f.geometry;
+      const lines = g.type === "LineString" ? [g.coordinates] : g.coordinates;
+      for (const line of lines) {
+        for (let i = 0; i < line.length - 1; i++) {
+          const a = toM(line[i][0], line[i][1]);
+          const b = toM(line[i + 1][0], line[i + 1][1]);
+          const abx = b.x - a.x;
+          const aby = b.y - a.y;
+          const len2 = abx * abx + aby * aby;
+          const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(a.x * abx + a.y * aby) / len2));
+          const cx = a.x + t * abx;
+          const cy = a.y + t * aby;
+          const d = Math.hypot(cx, cy);
+          if (!best || d < best.d) {
+            best = {
+              d,
+              lng: line[i][0] + (line[i + 1][0] - line[i][0]) * t,
+              lat: line[i][1] + (line[i + 1][1] - line[i][1]) * t,
+            };
+          }
+        }
+      }
     }
-    return height > 0 ? height + 0.6 : 0;
+    return best ? [best.lng, best.lat] : [lng, lat];
   } catch {
-    return 0;
+    return [lng, lat];
   }
 }
 
@@ -527,8 +565,8 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       clearTimeout(cacheTimeout);
       cacheTimeout = setTimeout(() => {
         cacheVisibleTiles();
-        // Re-resolve shuttle altitudes: building tiles load/unload with the
-        // viewport, so roof heights need refreshing after pans/zooms.
+        // Re-snap shuttles out of buildings: road/building tiles load/unload
+        // with the viewport, so snapping needs refreshing after pans/zooms.
         if (map.isStyleLoaded()) hydrate(map);
       }, 150);
     };
@@ -587,6 +625,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   // Swap data into the shared sources (cheap, no layer rebuild).
   function hydrate(map: maplibregl.Map) {
     const p = propsRef.current;
+    // Snap shuttles sitting inside a building to the closest road so the 3D
+    // model and its label share the same corrected coordinates.
+    const snapped: Record<string, [number, number]> = {};
+    for (const b of p.buses) {
+      const l = p.locations[b.id];
+      if (l) snapped[b.id] = snapToRoadIfInsideBuilding(map, l.lng, l.lat);
+    }
     (map.getSource("routes") as maplibregl.GeoJSONSource | undefined)?.setData(
       routeLines(p.routes, p.selectedRoute, p.colorFor)
     );
@@ -594,22 +639,22 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       stopPoints(p.stops, p.selectedStop)
     );
     (map.getSource("buses") as maplibregl.GeoJSONSource | undefined)?.setData(
-      busPoints(p.buses, p.locations, p.offline, p.colorFor, p.selectedBus)
+      busPoints(p.buses, p.locations, snapped, p.offline, p.colorFor, p.selectedBus)
     );
     // Feed the 3D bus layer the latest positions / headings / colours.
     const snapshot = p.buses
       .filter((b) => p.locations[b.id])
       .map((b) => {
         const l = p.locations[b.id];
+        const [lng, lat] = snapped[b.id] ?? [l.lng, l.lat];
         return {
           id: b.id,
-          lng: l.lng,
-          lat: l.lat,
+          lng,
+          lat,
           heading: l.heading ?? 0,
           color: p.colorFor[b.routes?.id ?? ""] ?? "#E8A33D",
           offline: p.offline[b.id] ?? false,
           selected: b.id === p.selectedBus,
-          altitude: shuttleAltitude(map, l.lng, l.lat),
         };
       });
     bus3dRef.current?.update(snapshot);
