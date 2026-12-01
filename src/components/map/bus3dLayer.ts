@@ -62,6 +62,8 @@ interface BusSnapshot {
   color: string;
   offline: boolean;
   selected: boolean;
+  /** Elevation in metres above ground — shuttles inside buildings sit on the roof. */
+  altitude?: number;
 }
 
 export interface Bus3DLayerHandle {
@@ -195,7 +197,9 @@ export function createBus3DLayer(): Bus3DLayerHandle {
       const seen = new Set<string>();
       for (const s of snapshot) {
         seen.add(s.id);
-        const mc = maplibregl.MercatorCoordinate.fromLngLat([s.lng, s.lat], 0);
+        // `altitude` (metres) lifts shuttles whose position falls inside a
+        // building onto its roof so they never render buried inside it.
+        const mc = maplibregl.MercatorCoordinate.fromLngLat([s.lng, s.lat], s.altitude ?? 0);
         let e = entries.get(s.id);
         if (!e) {
           const built = createBusModel(s.color);

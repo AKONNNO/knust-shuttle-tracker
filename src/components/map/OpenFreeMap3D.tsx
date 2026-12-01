@@ -279,6 +279,29 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
 }
 
 /**
+ * Elevation (metres) for a shuttle at lng/lat: when the position falls inside
+ * a rendered 3D building, lift the shuttle onto that building's roof (tallest
+ * hit + a little clearance) so it never renders buried inside the extrusion.
+ */
+function shuttleAltitude(map: maplibregl.Map, lng: number, lat: number): number {
+  if (!map.getLayer("3d-buildings")) return 0;
+  try {
+    const p = map.project([lng, lat]);
+    const hits = map.queryRenderedFeatures([[p.x - 3, p.y - 3], [p.x + 3, p.y + 3]], {
+      layers: ["3d-buildings"],
+    });
+    let height = 0;
+    for (const f of hits) {
+      const h = f.properties?.render_height ?? f.properties?.height;
+      if (typeof h === "number" && h > height) height = h;
+    }
+    return height > 0 ? height + 0.6 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Pre-warm the tile cache from IndexedDB before the map starts loading.
  * This makes tiles load from cache instead of network, making 3D map instant.
  */
@@ -502,7 +525,12 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     let cacheTimeout: ReturnType<typeof setTimeout>;
     const onMapMove = () => {
       clearTimeout(cacheTimeout);
-      cacheTimeout = setTimeout(cacheVisibleTiles, 150);
+      cacheTimeout = setTimeout(() => {
+        cacheVisibleTiles();
+        // Re-resolve shuttle altitudes: building tiles load/unload with the
+        // viewport, so roof heights need refreshing after pans/zooms.
+        if (map.isStyleLoaded()) hydrate(map);
+      }, 150);
     };
     map.on("moveend", onMapMove);
     map.on("zoomend", onMapMove);
@@ -581,6 +609,7 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
           color: p.colorFor[b.routes?.id ?? ""] ?? "#E8A33D",
           offline: p.offline[b.id] ?? false,
           selected: b.id === p.selectedBus,
+          altitude: shuttleAltitude(map, l.lng, l.lat),
         };
       });
     bus3dRef.current?.update(snapshot);
