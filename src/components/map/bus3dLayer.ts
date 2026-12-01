@@ -4,13 +4,16 @@
 // WebGL context with a `CustomLayerInterface` (`renderingMode: '3d'`) and draw
 // real Three.js geometry. Each bus is a small shuttle built from primitives —
 // body, roof, window band, bumpers, wheels — with a route-coloured accent
-// stripe so it matches the 2D map's route colours.
+// stripe so it matches the 2D map's route colours. The shared depth buffer is
+// cleared before each draw so shuttles always render on top of buildings and
+// terrain (they still occlude themselves correctly).
 //
-// Positioning: each bus is placed at its Mercator coordinate (0..1 world
-// square) and scaled by `meterInMercatorCoordinateUnits()` so it is true to
-// scale (1 unit ≈ 1 metre). The model is built Y-up with its length along +X;
-// a fixed Rx(90°) rotation stands it upright in Mercator space (Y→altitude),
-// and a per-bus Ry() applies the driver's heading (clockwise from north).
+// PRECISION: Mercator coordinates are ~0.5 and a metre is ~2.5e-8 Mercator
+// units. If we put that translation + scale into each model matrix, the shader
+// computes `0.5 + tiny` in float32 and the models jitter/distort. Instead we
+// bake the large translation into the *projection* matrix (computed in float64
+// on the CPU) and keep every model matrix in small "metres relative to an
+// anchor" units. This is the standard Mapbox/MapLibre Three.js pattern.
 //
 // The layer lerps each bus toward its latest target position so movement looks
 // smooth between data updates, and only requests a repaint while something is
@@ -18,7 +21,6 @@
 
 import * as THREE from "three";
 import * as maplibregl from "maplibre-gl";
-import type { BusLocation, LiveBusWithStops } from "@/lib/types";
 
 const BODY_COLOR = "#F6EFDD";
 const WINDOW_COLOR = "#9fdbff";
@@ -32,6 +34,11 @@ const OFFLINE_BODY = "#B9BDC2";
 const BODY = { l: 7, h: 2.6, w: 2.3, y: 2.0 };
 const WHEEL_R = 0.55;
 
+// Buses are drawn a little larger than life so they stay legible at the
+// campus's default zoom (a true-to-scale 7 m bus is only ~8 px).
+const SIZE_BOOST = 2.0;
+const SIZE_BOOST_SELECTED = 2.5;
+
 interface BusEntry {
   group: THREE.Group;
   bodyMat: THREE.MeshStandardMaterial;
@@ -40,8 +47,6 @@ interface BusEntry {
   current: THREE.Vector3;
   /** Target position in Mercator world units. */
   target: THREE.Vector3;
-  /** Mercator scale (world units per metre) at the bus's latitude. */
-  scale: number;
   /** Heading in degrees clockwise from north. */
   heading: number;
   offline: boolean;
@@ -124,6 +129,12 @@ function createBusModel(color: string): {
     }
   }
 
+  // Never frustum-cull: the projection matrix is custom, so Three.js's default
+  // culling would use the wrong frustum and make models flicker in/out.
+  group.traverse((o) => {
+    o.frustumCulled = false;
+  });
+
   return { group, bodyMat, accentMat };
 }
 
@@ -151,16 +162,15 @@ export function createBus3DLayer(): Bus3DLayerHandle {
       renderer = new THREE.WebGLRenderer({
         canvas: m.getCanvas(),
         context: gl,
-        antialias: true,
       });
       renderer.autoClear = false;
 
-      scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-      const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
-      sun.position.set(300, 460, 220);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+      const sun = new THREE.DirectionalLight(0xfff4e0, 1.2);
+      sun.position.set(0.3, 1, 0.4);
       scene.add(sun);
     },
-    render(_gl, options) {
+    render(gl, options) {
       if (!renderer || !scene || !camera || !map) return;
 
       // Reconcile models with the latest snapshot.
@@ -168,7 +178,6 @@ export function createBus3DLayer(): Bus3DLayerHandle {
       for (const s of snapshot) {
         seen.add(s.id);
         const mc = maplibregl.MercatorCoordinate.fromLngLat([s.lng, s.lat], 0);
-        const scale = mc.meterInMercatorCoordinateUnits();
         let e = entries.get(s.id);
         if (!e) {
           const built = createBusModel(s.color);
@@ -180,7 +189,6 @@ export function createBus3DLayer(): Bus3DLayerHandle {
             accentMat: built.accentMat,
             current: new THREE.Vector3(mc.x, mc.y, mc.z),
             target: new THREE.Vector3(mc.x, mc.y, mc.z),
-            scale,
             heading: s.heading,
             offline: s.offline,
             selected: s.selected,
@@ -188,7 +196,6 @@ export function createBus3DLayer(): Bus3DLayerHandle {
           entries.set(s.id, e);
         } else {
           e.target.set(mc.x, mc.y, mc.z);
-          e.scale = scale;
           e.heading = s.heading;
           e.offline = s.offline;
           e.selected = s.selected;
@@ -211,29 +218,52 @@ export function createBus3DLayer(): Bus3DLayerHandle {
         }
       }
 
-      // Lerp toward targets and build each model matrix.
-            // l = T · S · Rx(90°) · Ry(heading - 90°)  (heading in degrees clockwise from north)
-            let moving = false;
-            for (const e of entries.values()) {
-              if (e.current.distanceToSquared(e.target) > 1e-12) {
-                e.current.lerp(e.target, 0.12);
-                moving = true;
-              } else {
-                e.current.copy(e.target);
-              }
-              const s = e.scale * (e.selected ? 1.15 : 1);
-              tmpScale.set(s, s, s);
-              tmpMatrix
-                .makeTranslation(e.current.x, e.current.y, e.current.z)
-                .scale(tmpScale)
-                .multiply(RX90)
-                .multiply(tmpRotY.makeRotationY(((e.heading - 90) * Math.PI) / 180));
-              e.group.matrix.copy(tmpMatrix);
-              e.group.matrixWorldNeedsUpdate = true;
-            }
+      // Anchor the projection at the map centre so the baked translation stays
+      // near zero (best float32 precision) and scale metres → Mercator units.
+      const center = map.getCenter();
+      const anchor = maplibregl.MercatorCoordinate.fromLngLat([center.lng, center.lat], 0);
+      const scale = anchor.meterInMercatorCoordinateUnits();
 
-      camera.projectionMatrix.fromArray(options.defaultProjectionData.mainMatrix as unknown as number[]);
+      const mainMatrix = options.defaultProjectionData?.mainMatrix ?? options.modelViewProjectionMatrix;
+      const m = new THREE.Matrix4().fromArray(mainMatrix as unknown as number[]);
+      const anchorMat = new THREE.Matrix4()
+        .makeTranslation(anchor.x, anchor.y, anchor.z)
+        .scale(new THREE.Vector3(scale, scale, scale));
+      camera.projectionMatrix.copy(m).multiply(anchorMat);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+
+      // Per-bus model matrix in metres relative to the anchor:
+      //   T(offset) · Rx(90°) · Ry(heading - 90°) · S(sizeBoost)
+      let moving = false;
+      for (const e of entries.values()) {
+        if (e.current.distanceToSquared(e.target) > 1e-16) {
+          e.current.lerp(e.target, 0.15);
+          moving = true;
+        } else {
+          e.current.copy(e.target);
+        }
+        const dx = (e.current.x - anchor.x) / scale;
+        const dy = (e.current.y - anchor.y) / scale;
+        const dz = (e.current.z - anchor.z) / scale;
+        const boost = e.selected ? SIZE_BOOST_SELECTED : SIZE_BOOST;
+        tmpMatrix
+          .makeTranslation(dx, dy, dz)
+          .multiply(RX90)
+          .multiply(tmpRotY.makeRotationY(((e.heading - 90) * Math.PI) / 180))
+          .scale(tmpScale.set(boost, boost, boost));
+        e.group.matrix.copy(tmpMatrix);
+        e.group.matrixWorldNeedsUpdate = true;
+      }
+
       renderer.resetState();
+      // Buses must stay visible even when they sit "inside" a 3D building:
+      // the map's fill-extrusion layer writes to the shared depth buffer and
+      // would otherwise occlude them. Discard that depth before drawing — the
+      // models still depth-test against each other, so each shuttle's own
+      // geometry remains correctly self-occluded.
+      gl.disable(gl.SCISSOR_TEST);
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
       renderer.render(scene, camera);
       if (moving) map.triggerRepaint();
     },
