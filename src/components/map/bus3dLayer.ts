@@ -20,24 +20,25 @@
 // actually moving (keeps the map idle when buses are parked).
 
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as maplibregl from "maplibre-gl";
 
 const BODY_COLOR = "#F6EFDD";
-const WINDOW_COLOR = "#9fdbff";
-const WHEEL_COLOR = "#232527";
-const HUB_COLOR = "#F2A33A";
-const BUMPER_COLOR = "#3a3f45";
+const GLASS_COLOR = "#223140";
+const WHEEL_COLOR = "#1B1E22";
+const HUB_COLOR = "#D7DBDF";
+const BUMPER_COLOR = "#2A2E33";
 const OFFLINE_BODY = "#B9BDC2";
 
 // Model dimensions (metres). Origin sits at ground level (wheels touch y=0),
 // length runs along X (front = +X), width along Z, up along Y.
-const BODY = { l: 7, h: 2.6, w: 2.3, y: 2.0 };
-const WHEEL_R = 0.55;
+const BODY = { l: 7.4, h: 2.5, w: 2.3, y: 1.6 };
+const WHEEL_R = 0.5;
 
-// Buses are drawn a little larger than life so they stay legible at the
-// campus's default zoom (a true-to-scale 7 m bus is only ~8 px).
-const SIZE_BOOST = 2.0;
-const SIZE_BOOST_SELECTED = 2.5;
+// Scale up just enough to stay legible at the campus's default zoom while
+// keeping the shuttle narrow enough to fit inside a road lane.
+const SIZE_BOOST = 1.2;
+const SIZE_BOOST_SELECTED = 1.5;
 
 interface BusEntry {
   group: THREE.Group;
@@ -79,48 +80,62 @@ function createBusModel(color: string): {
 } {
   const group = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: BODY_COLOR, roughness: 0.85, metalness: 0.05 });
-  const accentMat = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.1 });
-  const windowMat = new THREE.MeshStandardMaterial({ color: WINDOW_COLOR, roughness: 0.35, metalness: 0.2 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: WHEEL_COLOR, roughness: 0.9 });
-  const hubMat = new THREE.MeshStandardMaterial({ color: HUB_COLOR, roughness: 0.6, metalness: 0.2 });
-  const bumperMat = new THREE.MeshStandardMaterial({ color: BUMPER_COLOR, roughness: 0.8 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: BODY_COLOR, roughness: 0.55, metalness: 0.0 });
+  const accentMat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.0 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: GLASS_COLOR, roughness: 0.2, metalness: 0.25 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: WHEEL_COLOR, roughness: 0.95 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: HUB_COLOR, roughness: 0.35, metalness: 0.25 });
+  const bumperMat = new THREE.MeshStandardMaterial({ color: BUMPER_COLOR, roughness: 0.7 });
+  const headMat = new THREE.MeshStandardMaterial({ color: "#FFFBE8", emissive: "#FFDF80", emissiveIntensity: 0.9 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: "#5A1512", emissive: "#FF2D20", emissiveIntensity: 0.9 });
 
-  // Main body.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(BODY.l, BODY.h, BODY.w), bodyMat);
+  // Main body — rounded corners so it reads as a shuttle, not a blocky box.
+  const body = new THREE.Mesh(new RoundedBoxGeometry(BODY.l, BODY.h, BODY.w, 4, 0.3), bodyMat);
   body.position.y = BODY.y;
   group.add(body);
 
-  // Roof.
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(BODY.l - 0.4, 0.18, BODY.w - 0.3), bodyMat);
-  roof.position.y = BODY.y + BODY.h / 2 + 0.09;
-  group.add(roof);
-
-  // Continuous window band along both flanks + front/rear windscreens.
-  const band = new THREE.Mesh(new THREE.BoxGeometry(BODY.l - 1.0, 0.95, BODY.w + 0.02), windowMat);
-  band.position.y = BODY.y + 0.55;
+  // Dark tinted glass band: wraps the flanks plus the front/rear windscreens,
+  // with slim body-coloured pillars left at each end. Dark glass (not light
+  // blue) so the shell reads as solid, not transparent.
+  const band = new THREE.Mesh(new RoundedBoxGeometry(BODY.l - 0.2, 1.0, BODY.w + 0.06, 4, 0.1), glassMat);
+  band.position.y = BODY.y + 0.45;
   group.add(band);
 
   // Route-coloured accent stripe low on the flanks (the main colour cue).
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(BODY.l - 0.1, 0.4, BODY.w + 0.04), accentMat);
-  stripe.position.y = BODY.y - 0.75;
+  const stripe = new THREE.Mesh(new RoundedBoxGeometry(BODY.l - 0.6, 0.45, BODY.w + 0.06, 4, 0.08), accentMat);
+  stripe.position.y = BODY.y - 0.7;
   group.add(stripe);
+
+  // Roof AC/vent unit.
+  const vent = new THREE.Mesh(new RoundedBoxGeometry(1.7, 0.24, 1.2, 3, 0.08), bumperMat);
+  vent.position.set(-0.6, BODY.y + BODY.h / 2 + 0.12, 0);
+  group.add(vent);
 
   // Bumpers front + rear.
   for (const sx of [-1, 1]) {
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.6, BODY.w + 0.04), bumperMat);
-    bumper.position.set(sx * (BODY.l / 2 + 0.05), BODY.y - 0.9, 0);
+    const bumper = new THREE.Mesh(new RoundedBoxGeometry(0.35, 0.55, BODY.w, 3, 0.1), bumperMat);
+    bumper.position.set(sx * (BODY.l / 2 + 0.02), BODY.y - 0.75, 0);
     group.add(bumper);
   }
 
+  // Headlights (front) + tail lights (rear) — small emissive inserts.
+  for (const sz of [-1, 1]) {
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.3), headMat);
+    head.position.set(BODY.l / 2 + 0.05, BODY.y - 0.15, sz * 0.72);
+    group.add(head);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.3), tailMat);
+    tail.position.set(-BODY.l / 2 - 0.05, BODY.y - 0.15, sz * 0.72);
+    group.add(tail);
+  }
+
   // Wheels (axle along Z).
-  const wheelGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.4, 14);
-  const hubGeo = new THREE.CylinderGeometry(WHEEL_R * 0.45, WHEEL_R * 0.45, 0.42, 12);
+  const wheelGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.35, 16);
+  const hubGeo = new THREE.CylinderGeometry(WHEEL_R * 0.45, WHEEL_R * 0.45, 0.37, 12);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
       wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(sx * (BODY.l / 2 - 1.0), WHEEL_R, sz * (BODY.w / 2 - 0.15));
+      wheel.position.set(sx * 2.35, WHEEL_R, sz * (BODY.w / 2 - 0.07));
       group.add(wheel);
       const hub = new THREE.Mesh(hubGeo, hubMat);
       hub.rotation.x = Math.PI / 2;
@@ -165,10 +180,13 @@ export function createBus3DLayer(): Bus3DLayerHandle {
       });
       renderer.autoClear = false;
 
-      scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-      const sun = new THREE.DirectionalLight(0xfff4e0, 1.2);
-      sun.position.set(0.3, 1, 0.4);
+      scene.add(new THREE.HemisphereLight(0xdfeaff, 0x8c8474, 0.9));
+      const sun = new THREE.DirectionalLight(0xfff2df, 1.6);
+      sun.position.set(0.35, 1, 0.45);
       scene.add(sun);
+      const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+      fill.position.set(-0.5, 0.6, -0.6);
+      scene.add(fill);
     },
     render(gl, options) {
       if (!renderer || !scene || !camera || !map) return;
