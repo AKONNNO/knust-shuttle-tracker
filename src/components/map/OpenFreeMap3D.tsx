@@ -491,13 +491,13 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       container,
       style: initialStyle,
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
-      zoom: 17.4,
+      zoom: INITIAL_ZOOM,
       minZoom: 15.4,
       // Same zoom ceiling as the 2D map so the 3D view can't zoom past the
       // basemap's useful detail either.
       maxZoom: DEFAULT_MAX_ZOOM,
-      pitch: 58,
-      bearing: -18,
+      pitch: INITIAL_PITCH,
+      bearing: INITIAL_BEARING,
       // Lock the 3D view to the campus footprint so panning/zooming can't
       // wander off the shuttle network and into the surrounding city —
       // matching the 2D map's maxBounds lock.
@@ -697,6 +697,55 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     });
     map.setStyle(url, { diff: false });
   }, [props.mode]);
+
+  // Parent "Reset view" button: fly back to the default 3D campus framing.
+  const lastReset = useRef(0);
+  useEffect(() => {
+    if (props.resetSignal === undefined || props.resetSignal === lastReset.current) return;
+    lastReset.current = props.resetSignal;
+    mapRef.current?.flyTo({
+      center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
+      zoom: INITIAL_ZOOM,
+      pitch: INITIAL_PITCH,
+      bearing: INITIAL_BEARING,
+      essential: true,
+    });
+  }, [props.resetSignal]);
+
+  // Parent "Fit all buses" button: frame every live shuttle (2D parity).
+  const lastFit = useRef(0);
+  useEffect(() => {
+    if (props.fitSignal === undefined || props.fitSignal === lastFit.current) return;
+    lastFit.current = props.fitSignal;
+    const map = mapRef.current;
+    if (!map) return;
+    const pts = props.buses
+      .map((b) => props.locations[b.id])
+      .filter((l): l is BusLocation => !!l)
+      .map((l) => [l.lng, l.lat] as [number, number]);
+    if (pts.length === 0) {
+      map.flyTo({ center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat], zoom: INITIAL_ZOOM, essential: true });
+      return;
+    }
+    if (pts.length === 1) {
+      map.flyTo({ center: pts[0], zoom: Math.max(map.getZoom(), 17), essential: true });
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of pts) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    map.fitBounds(
+      [[minX, minY], [maxX, maxY]],
+      { padding: 64, maxZoom: 16.4, essential: true }
+    );
+  }, [props.fitSignal]);
 
   // Track selected bus / stop — fly to it when it changes.
   const lastBusFocus = useRef<string | null>(null);

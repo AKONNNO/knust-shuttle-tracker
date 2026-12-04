@@ -101,6 +101,10 @@ export default function Tracker() {
   const [r3fFallback, setR3fFallback] = useState(false); // R3F scene replaces OpenFreeMap3D when it fails
   const [hasEnoughCache, setHasEnoughCache] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // Imperative "reset view" / "fit all buses" signals for the 3D map (the
+  // Leaflet map handles both directly, see below).
+  const [reset3d, setReset3d] = useState(0);
+  const [fit3d, setFit3d] = useState(0);
   const boundsAppliedRef = useRef(false);
 
   // Check if 3D map tiles are cached on mount
@@ -259,7 +263,11 @@ export default function Tracker() {
   }, [map, selectedBus, locations, fitRequested]);
 
   function fitAll() {
-    if (!map) return;
+    if (!map) {
+      // 3D mode: the MapLibre map fits the buses itself via its fit signal.
+      setFit3d((n) => n + 1);
+      return;
+    }
     const points = busesWithStops
       .map((b) => locations[b.id])
       .filter(Boolean)
@@ -271,6 +279,12 @@ export default function Tracker() {
       return;
     }
     map.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2);
+  }
+
+  // Reset the active view to its default framing (works in both 2D and 3D).
+  function resetView() {
+    setReset3d((n) => n + 1);
+    map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2);
   }
 
   const filteredBuses = useMemo(
@@ -394,6 +408,8 @@ export default function Tracker() {
                 onSelectStop={setSelectedStop}
                 onSwitchTo2D={() => switchView("2d")}
                 onFatalError={() => setR3fFallback(true)}
+                resetSignal={reset3d}
+                fitSignal={fit3d}
               />
             )
           ) : (
@@ -478,7 +494,7 @@ export default function Tracker() {
                     variant="ghost"
                     className="h-9 w-9 rounded-xl"
                     title="Reset view"
-                    onClick={() => map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2)}
+                    onClick={resetView}
                   >
                     <Compass className="h-4 w-4" />
                   </Button>
