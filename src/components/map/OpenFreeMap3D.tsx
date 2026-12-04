@@ -47,6 +47,10 @@ interface OpenFreeMap3DProps {
   onSwitchTo2D?: () => void;
   /** Fired when the map fails fatally (worker/WebGL/network) so the parent can fall back to the R3F scene. */
   onFatalError?: () => void;
+  /** Increment to fly back to the default 3D campus view (parent's reset button). */
+  resetSignal?: number;
+  /** Increment to fit every live shuttle in view (parent's fit button). */
+  fitSignal?: number;
 }
 
 // Keyless vector styles. OpenFreeMap only serves liberty/bright/positron, so
@@ -55,6 +59,11 @@ interface OpenFreeMap3DProps {
 // data that powers the fill-extrusion layer).
 const LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+
+// Default 3D framing — also what the parent's "Reset view" button restores.
+const INITIAL_ZOOM = 17.4;
+const INITIAL_PITCH = 58;
+const INITIAL_BEARING = -18;
 
 // Must run before any Map is constructed — module evaluation happens first.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
