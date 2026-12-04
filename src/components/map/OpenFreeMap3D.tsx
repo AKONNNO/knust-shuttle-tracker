@@ -17,7 +17,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // SPA fallback then answers with index.html and the Worker fails MIME checks).
 // Import the worker as a build asset and point MapLibre at it explicitly.
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { CAMPUS_BOUNDS, CAMPUS_CENTER } from "@/lib/constants";
+import { CAMPUS_BOUNDS, CAMPUS_CENTER, DEFAULT_MAX_ZOOM } from "@/lib/constants";
 import { createBus3DLayer } from "./bus3dLayer";
 import {
   getViewportTiles,
@@ -484,10 +484,14 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
       zoom: 17.4,
       minZoom: 15.4,
+      // Same zoom ceiling as the 2D map so the 3D view can't zoom past the
+      // basemap's useful detail either.
+      maxZoom: DEFAULT_MAX_ZOOM,
       pitch: 58,
       bearing: -18,
       // Lock the 3D view to the campus footprint so panning/zooming can't
-      // wander off the shuttle network and into the surrounding city.
+      // wander off the shuttle network and into the surrounding city —
+      // matching the 2D map's maxBounds lock.
       maxBounds: CAMPUS_BOUNDS,
       attributionControl: false,
     });
