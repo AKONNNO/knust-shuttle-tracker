@@ -47,7 +47,9 @@ async function fetchFromApi(): Promise<OsmDataSet> {
 }
 
 /** Minimal static fallback: a few representative KNUST campus buildings. */
+let staticFallback: OsmDataSet | null = null;
 function getStaticFallback(): OsmDataSet {
+  if (staticFallback) return staticFallback;
   const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
 
   // Approximate building footprints around campus center (in lng/lat)
@@ -71,14 +73,48 @@ function getStaticFallback(): OsmDataSet {
     },
   }));
 
-  // Empty ground layers - will render as plain base plane
-  const emptyGround: ProjectedGround[] = [];
+  // Simple ground context so the offline model still reads as a campus.
+  const roads: ProjectedGround[] = [
+    {
+      id: "static/road-main",
+      tags: { highway: "tertiary" },
+      closed: false,
+      points: projectLngLatArray([[-1.576, 6.6745], [-1.572, 6.6745], [-1.568, 6.6745], [-1.564, 6.6745]], proj),
+    },
+    {
+      id: "static/road-north",
+      tags: { highway: "tertiary" },
+      closed: false,
+      points: projectLngLatArray([[-1.574, 6.6775], [-1.570, 6.6775], [-1.566, 6.6775]], proj),
+    },
+    {
+      id: "static/road-link",
+      tags: { highway: "service" },
+      closed: false,
+      points: projectLngLatArray([[-1.571, 6.672], [-1.571, 6.675], [-1.571, 6.678]], proj),
+    },
+  ];
+  const green: ProjectedGround[] = [
+    {
+      id: "static/green-1",
+      tags: { landuse: "grass" },
+      closed: true,
+      points: projectLngLatArray([[-1.575, 6.676], [-1.573, 6.676], [-1.573, 6.678], [-1.575, 6.678]], proj),
+    },
+    {
+      id: "static/green-2",
+      tags: { landuse: "grass" },
+      closed: true,
+      points: projectLngLatArray([[-1.567, 6.671], [-1.564, 6.671], [-1.564, 6.673], [-1.567, 6.673]], proj),
+    },
+  ];
 
-  return { buildings, roads: emptyGround, green: emptyGround, water: emptyGround };
+  staticFallback = { buildings, roads, green, water: [] };
+  return staticFallback;
 }
 
 export function useOsmBuildings() {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["osm-buildings", CORE_BBOX_KEY],
     queryFn: async (): Promise<OsmDataSet> => {
       // First, try to load from IndexedDB cache (instant)
@@ -114,4 +150,8 @@ export function useOsmBuildings() {
     // Don't throw on error so placeholderData is still used
     throwOnError: false,
   });
+  // Keep the scene fully rendered even when Overpass is unreachable: serve
+  // the static campus model as data so ground + buildings still draw.
+  const data = query.data ?? (query.isError ? getStaticFallback() : undefined);
+  return { ...query, data };
 }

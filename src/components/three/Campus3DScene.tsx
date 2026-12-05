@@ -105,7 +105,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
       <Canvas
         dpr={[1, 2]}
         gl={{ antialias: true }}
-        camera={{ position: [470, 400, 360], fov: 46, near: 1, far: 6000 }}
+        camera={{ position: [320, 260, 260], fov: 46, near: 1, far: 6000 }}
         className="h-full w-full"
       >
         <color attach="background" args={[palette.background]} />
@@ -192,7 +192,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         <div className="absolute bottom-4 left-4 z-10">
           <div className="glass flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
             <Box className="h-4 w-4 text-muted-foreground" />
-            <span className="text-muted-foreground">Using cached buildings</span>
+            <span className="text-muted-foreground">Offline campus model</span>
             <button
               onClick={() => refetch()}
               className="ml-1 inline-flex items-center gap-1 rounded bg-primary/20 px-2 py-0.5 text-primary hover:bg-primary/30"
