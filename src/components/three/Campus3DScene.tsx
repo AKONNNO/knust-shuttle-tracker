@@ -9,6 +9,7 @@ import { Box, RefreshCcw } from "lucide-react";
 import { useOsmBuildings } from "@/hooks/useOsmBuildings";
 import type { BuildingMeta } from "@/lib/osm/buildingsGeometry";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
+import { haversineMeters, lineToPoints, projectOnPolyline } from "@/lib/geo";
 import { Buildings } from "./Buildings";
 import { CampusGround } from "./CampusGround";
 import { TransitLayer3D } from "./TransitLayer3D";
@@ -36,6 +37,30 @@ const CAMPUS_WORLD_BOUNDS = (() => {
 function clampTargetWithin(b: typeof CAMPUS_WORLD_BOUNDS, target: { x: number; y: number; z: number }) {
   target.x = Math.min(b.maxX, Math.max(b.minX, target.x));
   target.z = Math.min(b.maxZ, Math.max(b.minZ, target.z));
+}
+
+// Driver-phone GPS drifts tens of metres — enough to drop the bus model inside
+// a roadside building in the 3D scene. Snap each live fix onto its route's
+// road-snapped polyline so buses always render on the road corridor. Fixes
+// further than SNAP_MAX_M from their route (bad GPS, no geometry) stay raw.
+const SNAP_MAX_M = 120;
+
+function snapLocations(
+  buses: LiveBusWithStops[],
+  locations: Record<string, BusLocation>
+): Record<string, BusLocation> {
+  const out: Record<string, BusLocation> = {};
+  for (const b of buses) {
+    const loc = locations[b.id];
+    if (!loc) continue;
+    const line = lineToPoints(b.routes?.geometry ?? null);
+    const prog = line.length >= 2 ? projectOnPolyline(loc, line) : null;
+    out[b.id] =
+      prog && haversineMeters(loc, prog.point) <= SNAP_MAX_M
+        ? { ...loc, lat: prog.point.lat, lng: prog.point.lng }
+        : loc;
+  }
+  return out;
 }
 
 interface Campus3DSceneProps {
@@ -82,9 +107,15 @@ export function Campus3DScene(props: Campus3DSceneProps) {
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingMeta | null>(null);
   const palette = SCENE_PALETTE[props.mode];
 
+  // Map-matched bus positions: raw GPS snapped onto route polylines.
+  const snappedLocations = useMemo(
+    () => snapLocations(props.buses, props.locations),
+    [props.buses, props.locations]
+  );
+
   const desired: [number, number, number] = useMemo(() => {
     if (props.selectedBus) {
-      const l = props.locations[props.selectedBus];
+      const l = snappedLocations[props.selectedBus];
       if (l) {
         const [x, z] = projectToWorld(l.lat, l.lng);
         return [x, 60, z];
@@ -98,7 +129,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
       }
     }
     return [0, 40, 0];
-  }, [props.selectedBus, props.selectedStop, props.locations, props.stops]);
+  }, [props.selectedBus, props.selectedStop, snappedLocations, props.stops]);
 
   return (
     <div className="relative h-full w-full">
@@ -137,7 +168,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
           routes={props.routes}
           stops={props.stops}
           buses={props.buses}
-          locations={props.locations}
+          locations={snappedLocations}
           offline={props.offline}
           selectedRoute={props.selectedRoute}
           selectedBus={props.selectedBus}

@@ -43,7 +43,7 @@ export function projectLngLatArray(
  * heading 0 → -z, 90 → +x, etc.
  */
 export function headingToYaw(headingDeg: number): number {
-  return (headingDeg * Math.PI) / 180;
+  return -(headingDeg * Math.PI) / 180;
 }
 
 /** Signed distance in metres of the AOI bbox (used for bounds/fog tuning). */

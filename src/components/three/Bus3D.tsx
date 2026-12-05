@@ -5,6 +5,7 @@ import { useRef, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { BusLocation } from "@/lib/types";
+import { headingToYaw } from "@/lib/osm/projection";
 import { projectToWorld } from "./tracker-3d";
 
 interface Bus3DProps {
@@ -41,7 +42,7 @@ export function Bus3D({ location, color, selected, offline, onSelect }: Bus3DPro
     <group
       ref={group}
       onClick={(e) => { e.stopPropagation(); onSelect(); }}
-      rotation={[0, location.heading ?? 0, 0]}
+      rotation={[0, headingToYaw(location.heading ?? 0), 0]}
     >
       {/* shadow */}
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -95,8 +96,8 @@ export function Bus3D({ location, color, selected, offline, onSelect }: Bus3DPro
         <meshStandardMaterial color={color} roughness={0.5} metalness={0.1} />
       </mesh>
 
-      {/* wheels */}
-      {[[-2.5, -0.95, -1.05], [-2.5, -0.95, 1.05], [2.5, -0.95, -1.05], [2.5, -0.95, 1.05]].map(
+      {/* wheels (centred so they touch the ground plane at y=0) */}
+      {[[-2.5, 0.55, -1.05], [-2.5, 0.55, 1.05], [2.5, 0.55, -1.05], [2.5, 0.55, 1.05]].map(
         ([x, y, z], i) => (
           <group key={i} position={[x, y, z]} rotation={[0, Math.PI / 2, 0]}>
             <mesh rotation={[0, Math.PI / 2, 0]}>
