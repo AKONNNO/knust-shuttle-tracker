@@ -21,7 +21,7 @@ notifications so students can get alerted when their shuttle is approaching.
 
 | Layer       | Choice                                                        |
 | ----------- | ------------------------------------------------------------- |
-| UI          | React 18 + TypeScript + Vite                                  |
+| UI          | React 19 + TypeScript + Vite                                  |
 | Styling     | Tailwind CSS + shadcn/ui                                      |
 | Map         | Leaflet with OpenFreeMap raster tiles (optional `VITE_MAP_TILE_URL`)  |
 | Backend     | Supabase (Postgres + Auth + Realtime) + Nitro server routes   |
@@ -69,9 +69,23 @@ See `.env.example`. All are optional:
 - `ProtectedRoute` gates each app page; `/admin` requires the `admin` role,
   `/driver` requires `driver` or `admin`.
 
-The first account ever created becomes the **admin** by default — the
-`handle_new_user` trigger on `auth.users` sets `role='admin'` when the
-`profiles` table is empty, and `student` on every later sign-up.
+There is **no first-account-becomes-admin promotion.** The `handle_new_user`
+trigger on `auth.users` assigns `student` to new sign-ups (or `admin` only when
+the email is listed in `app_settings.admin_emails`) and rejects self-registration
+from outside the campus email allowlist (`app_settings.signup_allowed_domains`,
+default `st.knust.edu.gh,knust.edu.gh`). Admins are seeded **on purpose**:
+
+- To seed an admin, add their email to `app_settings.admin_emails`:
+
+  ```sql
+  INSERT INTO public.app_settings (key, value)
+  VALUES ('admin_emails', 'the.admin@knust.edu.gh')
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  ```
+
+  or hand-run the equivalent profile insert with `role = 'admin'` for the
+  existing auth user. The current admin account was seeded this way — no
+  automatic promotion.
 
 ## Admin workflow
 
@@ -123,12 +137,20 @@ Admin-gated (JWT + `admin` role + `SUPABASE_SERVICE_ROLE_KEY`):
   exposed via the Data API).
 - `set-role` — update a user's role (blocks changing your own role).
 - `create-driver` — create a confirmed user with the `driver` role
-  (admins approve who holds the role rather than open sign-ups).
+  (admins approve who holds the role rather than open sign-ups). The created
+  user is marked `admin_created` in metadata so the `handle_new_user` trigger
+  exempts it from the campus-domain allowlist (a driver may legitimately have a
+  non-campus email) — the flag never grants a role on its own.
 
 Registration + push delivery (server-to-server, no client JWT):
 
 - `confirm-signup` — auto-confirms a freshly registered account after the caller
   proves it knows the password (so students needn't click an email link).
+  **Tradeoff (documented in the function):** proving password possession is not
+  the same as proving email-inbox ownership — only Supabase's built-in
+  confirmation link proves that. The function is `verify_jwt: false` (anonymous
+  by design: the pre-session caller has no JWT) and enforces the same campus
+  email allowlist as the trigger, then confirms the email.
 - `notify-saved-stops` — production cron: watches saved stops vs. live buses and
   sends web-push alerts via the shared push helper.
 - `send-push` — delivers a one-off web-push notification to stored subscriptions
@@ -139,7 +161,11 @@ Shared server code lives in `supabase/functions/_shared/` (`push.ts`).
 ## Database
 
 The schema is managed directly in **Supabase** (SQL editor / migrations are run
-there, not as files in this repo — no `supabase/migrations/`).
+there, not as files in this repo — no `supabase/migrations/`). For a
+reproducible fresh environment, a versioned snapshot of the full public schema
+(tables, RLS policies, grants, indexes, functions, triggers and the seed rows)
+is kept in [`docs/schema.sql`](docs/schema.sql) — apply it to a blank project to
+recreate the app's backing store.
 
 Tables:
 
@@ -162,8 +188,10 @@ Tables:
 - **RLS is enabled on every table**; clients only see rows they own (plus admin
   visibility), and only drivers can write to their assigned bus's location via
   policies scoped to `buses.driver_id`.
-- A trigger on `auth.users` creates a `profiles` row on sign-up and picks the
-  role (`admin` for the very first account, `student` afterwards).
+- A trigger on `auth.users` creates a `profiles` row on sign-up. Roles are
+  **never auto-promoted**: new sign-ups get `student` (or `admin` only when
+  their email is in `app_settings.admin_emails`), and self-registration is
+  limited to the campus-domains allowlist in `app_settings.signup_allowed_domains`.
 
 ## PWA, push & search
 
@@ -203,8 +231,28 @@ the admin dashboard at any time.
 
 - Client + Nitro deploy to Vercel (`vercel.json` provided); Edge Functions run
   in Supabase and deploy automatically with the project.
-- The `Providers`/URL configuration must allow your deployment origin (and the
-  local preview origin) for `/auth/callback` and `/reset-password` redirects.
+
+### Supabase Auth redirect + CORS configuration (required)
+
+Supabase email flows return through URLs, so the project's **URL / Providers /
+Redirect URLs** configuration must allow the app's origin paths:
+
+- `/auth/callback` — used as the `emailRedirectTo` for sign-up and as the
+  OAuth/magic-link callback.
+- `/reset-password` — used as the `redirectTo` for password recovery.
+
+Add **every** origin that will sign users in — the deployment origin and any
+local preview origin-specific host — to the **Redirect URLs** allowlist in
+Supabase → Authentication → URL Configuration (and to the OAuth provider's own
+redirect allowlist if a provider is ever enabled). Do not hardcode `localhost`
+in the code: the app builds these URLs from `window.location.origin` at runtime.
+
+Edge Functions that receive unauthenticated requests (notably `confirm-signup`,
+`verify_jwt: false` so the just-registered caller without a session can reach it)
+respond with `Access-Control-Allow-Origin: *`. That is intentional for this
+public sign-up helper; if you deploy to a tightly locked-down domain, narrow the
+exact origin instead.
+
 - Road snap + walk distance depend on the Nitro API being reachable from the
   client (same origin in dev/preview).
 - Push notifications need the `notify-saved-stops` cron to run in production and

@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { EntranceLoader } from "./components/EntranceLoader";
+import { THREED_VIEW_USED_KEY } from "./lib/constants";
 import "./globals.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -19,7 +20,15 @@ if (typeof window !== "undefined") {
     import("./lib/buildingsCache")
       .then(({ prefetchBuildings, prefetchCampusTiles }) => {
         prefetchBuildings();
-        prefetchCampusTiles();
+        // Tradeoff: the campus tile pre-cache warms a few hundred vector tiles
+        // on page load. We gate it behind the user having opened 3D at least
+        // once (the tracker sets THREED_VIEW_USED_KEY on entering 3D), so
+        // first-load bandwidth isn't spent on tiles nobody has asked for yet.
+        // The much smaller buildings-data pre-fetch stays unconditional — it is
+        // the single request that powers the 3D scene.
+        if (localStorage.getItem(THREED_VIEW_USED_KEY) === "1") {
+          prefetchCampusTiles();
+        }
       })
       .catch((err) => {
         console.warn("[pre-cache] buildingsCache module failed to load:", err);

@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { Bus, MapPin, Navigation, ShieldCheck, Clock, LoaderCircle, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { authUrls } from "@/lib/constants";
+import { authUrls, SIGNUP_ALLOWED_DOMAINS } from "@/lib/constants";
 import { useAuth } from "@/hooks/useAuth";
 import { roleHome } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,15 @@ function AuthForm({ view }: { view: "sign_in" | "sign_up" }) {
       if (err) setError(err.message);
       // On success, useAuth picks up the session and routes by role.
     } else {
+      // Friendly pre-check mirroring the server allowlist (the trigger is the
+      // real gate) so an off-campus sign-up is rejected here with a clear
+      // message instead of a generic database error from the server.
+      const domain = email.split("@")[1]?.toLowerCase().trim() ?? "";
+      if (domain && !SIGNUP_ALLOWED_DOMAINS.includes(domain)) {
+        setError("Sign-up is restricted to KNUST campus email addresses (" + SIGNUP_ALLOWED_DOMAINS.join(", ") + ").");
+        setBusy(false);
+        return;
+      }
       const { data, error: err } = await supabase.auth.signUp({
         email,
         password,

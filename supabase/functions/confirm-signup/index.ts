@@ -2,8 +2,19 @@
 // email confirmation link. The caller must prove they know the account's
 // password; only then do we mark the email as confirmed via the admin API.
 // verify_jwt is false, so we authenticate by credential check ourselves.
+//
+// SECURITY TRADEOFF (documented on purpose): proving knowledge of the password
+// is NOT the same as verifying ownership of the email inbox. Supabase's built-in
+// confirmation link is the only channel that proves inbox control; this auto-
+// confirm flow deliberately trades that guarantee for frictionless sign-up. To
+// contain the risk we (a) enforce a campus-email allowlist here and in the
+// handle_new_user trigger, and (b) leave the account UNCONFIRMED (login blocked)
+// until this function succeeds. If stricter verification is ever needed, switch
+// to the default email-confirmation flow instead of weakening this gate.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm";
+// Pinned intentionally to the app's client version (see package.json) so
+// edge runtime and browser share the same Supabase client API.
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,6 +41,27 @@ serve(async (req) => {
         status: 400,
         headers: corsHeaders,
       });
+    }
+
+    // Defense-in-depth: mirror the handle_new_user trigger's campus-email
+    // allowlist so this fallback path rejects off-domain emails cleanly.
+    const { data: domainRow } = await supabase
+      .from("app_settings")
+      .select("value")
+      .eq("key", "signup_allowed_domains")
+      .maybeSingle();
+    const allowedDomains = ((domainRow?.value as string) ?? "st.knust.edu.gh,knust.edu.gh")
+      .toLowerCase()
+      .split(",")
+      .map((d) => d.trim())
+      .filter(Boolean);
+    const domain = email.split("@")[1]?.toLowerCase() ?? "";
+    if (!allowedDomains.includes(domain)) {
+      console.warn("[confirm-signup] rejected — email outside allowed domains", { email });
+      return new Response(
+        JSON.stringify({ error: "Sign-up is restricted to KNUST campus email addresses." }),
+        { status: 403, headers: corsHeaders }
+      );
     }
 
     // Verify credentials. A correct password surfaces either as a live session
