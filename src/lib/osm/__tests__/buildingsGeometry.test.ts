@@ -19,7 +19,7 @@ const TWO_BUILDINGS: OsmDataSet = {
       tags: { building: "university" },
       rings: {
         outer: [[20, 0], [30, 0], [30, 10], [20, 10]],
-        holes: [[22, 2], [24, 2], [24, 4], [22, 4]],
+        holes: [[[22, 2], [24, 2], [24, 4], [22, 4]]],
       },
     },
   ],

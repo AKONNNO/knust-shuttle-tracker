@@ -81,10 +81,7 @@ maplibregl.addProtocol(TILE_PROTOCOL, async (params, abortController) => {
   // Cache-first: a hit is served directly from IndexedDB.
   const cached = await getTile(url);
   if (cached) {
-    return new Response(cached, {
-      status: 200,
-      headers: { "Content-Type": "application/x-protobuf" },
-    });
+    return { data: cached };
   }
 
   // Miss — fetch, store for next time, and return the tile to MapLibre.
@@ -93,10 +90,7 @@ maplibregl.addProtocol(TILE_PROTOCOL, async (params, abortController) => {
   const data = await res.arrayBuffer();
   const zoom = zoomForTileUrl(url);
   void putTile(url, data, zoom).then(() => onTilesCached?.());
-  return new Response(data, {
-    status: 200,
-    headers: { "Content-Type": "application/x-protobuf" },
-  });
+  return { data };
 });
 
 // GeoJSON helpers -------------------------------------------------------------
