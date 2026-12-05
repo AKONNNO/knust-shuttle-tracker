@@ -9,6 +9,7 @@ import { Box, RefreshCcw } from "lucide-react";
 import { useOsmBuildings } from "@/hooks/useOsmBuildings";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { CampusGround } from "./CampusGround";
+import { Buildings3D } from "./Buildings3D";
 import { Trees } from "./Trees";
 import { TransitLayer3D } from "./TransitLayer3D";
 import { SceneAttribution } from "./SceneAttribution";
@@ -118,6 +119,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         {data && (
           <>
             <CampusGround data={data} palette={palette} />
+            <Buildings3D data={data} mode={props.mode} />
             <Trees data={data} mode={props.mode} />
           </>
         )}
