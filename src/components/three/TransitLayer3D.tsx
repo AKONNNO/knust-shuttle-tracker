@@ -3,11 +3,12 @@
 // All positions use the same equirectangular projection as the buildings so
 // transit aligns exactly with the blocks.
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { Billboard, Line, Text } from "@react-three/drei";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { lineToPoints } from "@/lib/geo";
+import { buildFlatRibbon } from "@/lib/osm/groundGeometry";
 import { projectToWorld, SCENE_PALETTE } from "./tracker-3d";
 import { Bus3D } from "./Bus3D";
 
@@ -64,6 +65,24 @@ export function TransitLayer3D({
     [filteredRoutes, colorFor]
   );
 
+  // Route-coloured ribbons painted on the road surface
+  const routeRibbons = useMemo(() => {
+    return filteredRoutes
+      .filter((r) => r.geometry)
+      .map((r) => {
+        const pts = lineToPoints(r.geometry).map((p) => projectToWorld(p.lat, p.lng));
+        const color = colorFor[r.id] ?? "#E8A33D";
+        return { id: r.id, geom: buildFlatRibbon(pts, color, 0.14, 4.5) };
+      })
+      .filter((r) => r.geom !== null);
+  }, [filteredRoutes, colorFor]);
+
+  useEffect(() => {
+    return () => {
+      for (const r of routeRibbons) r.geom?.dispose();
+    };
+  }, [routeRibbons]);
+
   const stopPins = useMemo(
     () =>
       stops.map((s) => ({
@@ -75,6 +94,11 @@ export function TransitLayer3D({
   );
 
   const accent = SCENE_PALETTE[mode].accent;
+
+  const ribbonMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    []
+  );
 
   return (
     <group>
@@ -88,6 +112,11 @@ export function TransitLayer3D({
           opacity={0.9}
           onClick={() => onSelectRoute(selectedRoute === line.id ? null : line.id)}
         />
+      ))}
+
+      {/* Route colours painted on the road surface */}
+      {routeRibbons.map((r) => (
+        <mesh key={`ribbon-${r.id}`} geometry={r.geom!} material={ribbonMaterial} />
       ))}
 
       {stopPins.map((s) => (

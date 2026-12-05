@@ -65,6 +65,56 @@ export function buildPolygonLayer(
 }
 
 /**
+ * Build a flat ribbon from world-space [x, z] points (already in scene coords).
+ * Used for route-coloured overlays on roads.
+ */
+export function buildFlatRibbon(
+  points: Array<[number, number]>,
+  colorHex: string,
+  y: number,
+  width: number
+): THREE.BufferGeometry | null {
+  if (points.length < 2) return null;
+  const color = hexToRgb(colorHex);
+  const half = width / 2;
+  const left: Array<[number, number]> = [];
+  const right: Array<[number, number]> = [];
+
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let dx = next[0] - prev[0];
+    let dz = next[1] - prev[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) {
+      left.push(left[left.length - 1] ?? points[i]);
+      right.push(right[right.length - 1] ?? points[i]);
+      continue;
+    }
+    dx /= len;
+    dz /= len;
+    const nx = -dz;
+    const nz = dx;
+    left.push([points[i][0] + nx * half, points[i][1] + nz * half]);
+    right.push([points[i][0] - nx * half, points[i][1] - nz * half]);
+  }
+
+  const arr: number[] = [];
+  for (let i = 0; i < left.length - 1; i++) {
+    const [lx, lz] = left[i];
+    const [rx, rz] = right[i];
+    const [nx2, nz2] = left[i + 1];
+    const [rx2, rz2] = right[i + 1];
+    arr.push(lx, y, lz, nx2, y, nz2, rx, y, rz);
+    arr.push(nx2, y, nz2, rx2, y, rz2, rx, y, rz);
+  }
+  if (!arr.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(arr), 3));
+  return colorize(g, color);
+}
+
+/**
  * Build road ribbons by offsetting each polyline by half of the width and
  * stitching a triangle strip for every segment.
  */
@@ -110,11 +160,11 @@ export function buildRoadRibbon(
       const [rx, rz] = right[i];
       const [nx2, nz2] = left[i + 1];
       const [rx2, rz2] = right[i + 1];
-      // two triangles per quad (non-indexed)
       // Negate Z to match the rotateX(-π/2) convention used by buildings
-      // and the projectToWorld() transit projection.
-      arr.push(lx, y, -lz, rx, y, -rz, nx2, y, -nz2);
-      arr.push(nx2, y, -nz2, rx, y, -rz, rx2, y, -rz2);
+      // and the projectToWorld() transit projection. Swap winding so the
+      // triangles face +Y (up) after the negation.
+      arr.push(lx, y, -lz, nx2, y, -nz2, rx, y, -rz);
+      arr.push(nx2, y, -nz2, rx2, y, -rz2, rx, y, -rz);
     }
     if (!arr.length) continue;
     const g = new THREE.BufferGeometry();

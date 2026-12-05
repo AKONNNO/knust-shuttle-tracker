@@ -112,7 +112,7 @@ export function CampusGround({ data, palette, mode }: CampusGroundProps) {
   }, [layers]);
 
   const material = useMemo(
-    () => new THREE.MeshBasicMaterial({ vertexColors: true }),
+    () => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     []
   );
 
