@@ -14,14 +14,18 @@ import type { OsmDataSet, ProjectedBuilding, ProjectedGround } from "@/lib/osm/t
 
 export const CORE_BBOX_KEY = CORE_CAMPUS_BBOX.join(",");
 
-// Fetch from API (used when cache miss or refresh needed)
-async function fetchFromApi(): Promise<OsmDataSet> {
+// Fetch the raw Overpass JSON from the proxy (single network round trip).
+async function fetchRaw(): Promise<object> {
   const res = await fetch(`/api/osm-buildings?bbox=${CORE_BBOX_KEY}`);
   if (!res.ok) {
     throw new Error(`Could not load campus buildings (${res.status})`);
   }
-  const json = (await res.json()) as object;
-  const raw = parseOsmResponse(json);
+  return (await res.json()) as object;
+}
+
+// Parse + project a raw Overpass payload into the local metre frame.
+function projectParsed(json: object): OsmDataSet {
+  const raw = parseOsmResponse(json as Parameters<typeof parseOsmResponse>[0]);
   const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
 
   return {
@@ -36,6 +40,10 @@ async function fetchFromApi(): Promise<OsmDataSet> {
     green: raw.green.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
     water: raw.water.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
   };
+}
+
+async function fetchFromApi(): Promise<OsmDataSet> {
+  return projectParsed(await fetchRaw());
 }
 
 /** Minimal static fallback: a few representative KNUST campus buildings. */
@@ -73,49 +81,29 @@ export function useOsmBuildings() {
   return useQuery({
     queryKey: ["osm-buildings", CORE_BBOX_KEY],
     queryFn: async (): Promise<OsmDataSet> => {
-          // First, try to load from IndexedDB cache (instant)
-          let getCachedBuildings: () => Promise<unknown | null>;
-          let cacheBuildings: (data: unknown) => Promise<void>;
-          try {
-            const mod = await import("@/lib/buildingsCache");
-            getCachedBuildings = mod.getCachedBuildings;
-            cacheBuildings = mod.cacheBuildings;
-          } catch {
-            // Module unavailable (e.g. HMR stale module) — skip caching and go straight to network
-            return fetchFromApi();
-          }
+      // First, try to load from IndexedDB cache (instant)
+      let getCachedBuildings: () => Promise<unknown | null>;
+      let cacheBuildings: (data: unknown) => Promise<void>;
+      try {
+        const mod = await import("@/lib/buildingsCache");
+        getCachedBuildings = mod.getCachedBuildings;
+        cacheBuildings = mod.cacheBuildings;
+      } catch {
+        // Module unavailable (e.g. HMR stale module) — skip caching and go straight to network
+        return fetchFromApi();
+      }
       const cached = await getCachedBuildings();
-      
+
       if (cached && typeof cached === "object") {
         // Parse cached data and return immediately
-        const raw = parseOsmResponse(cached as Parameters<typeof parseOsmResponse>[0]);
-        const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
-        const result = {
-          buildings: raw.buildings.map((b) => ({
-            ...b,
-            rings: {
-              outer: projectLngLatArray(b.rings.outer, proj),
-              holes: b.rings.holes.map((h) => projectLngLatArray(h, proj)),
-            },
-          })),
-          roads: raw.roads.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-          green: raw.green.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-          water: raw.water.map((g) => ({ ...g, points: projectLngLatArray(g.points, proj) })),
-        };
-        
-        return result;
+        return projectParsed(cached as Parameters<typeof parseOsmResponse>[0]);
       }
-      
-      // No cache, fetch from API
-      const result = await fetchFromApi();
-      
-      // Cache the raw response for next time (fire and forget)
-      fetch(`/api/osm-buildings?bbox=${CORE_BBOX_KEY}`)
-        .then((res) => res.ok ? res.json() : null)
-        .then((json) => json && cacheBuildings(json))
-        .catch(() => {});
-      
-      return result;
+
+      // No cache: fetch the raw JSON once, cache it for next time, then
+      // parse + project that same response (no duplicate download).
+      const json = await fetchRaw();
+      cacheBuildings(json).catch(() => {});
+      return projectParsed(json);
     },
     staleTime: Infinity,
     refetchOnWindowFocus: false,

@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { Bus, MapPin, Navigation, ShieldCheck, Clock, LoaderCircle, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { authUrls, SIGNUP_ALLOWED_DOMAINS } from "@/lib/constants";
+import { authUrls, appOrigin, SIGNUP_ALLOWED_DOMAINS } from "@/lib/constants";
 import { useAuth } from "@/hooks/useAuth";
 import { roleHome } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ function AuthForm({ view }: { view: "sign_in" | "sign_up" }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const { callback, reset } = authUrls(window.location.origin);
+  const { callback, reset } = authUrls(appOrigin());
   const isSignIn = view === "sign_in";
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {

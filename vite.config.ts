@@ -4,6 +4,14 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { nitro } from "nitro/vite";
 
+// Auth email links (password reset, sign-up confirmation) must point at the
+// stable production site, not whichever deployment/session sent them. Vercel
+// exposes the project's production domain to builds, so bake it in as
+// VITE_SITE_URL unless it was set explicitly (Vercel env vars or `.env`).
+if (!process.env.VITE_SITE_URL && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  process.env.VITE_SITE_URL = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+}
+
 // The Dyad tagger adds `data-dyad-id`/`data-dyad-name` props to every JSX
 // element. react-three-fiber interprets hyphenated props as "pierced props"
 // (`data-dyad-name` -> instance.data.dyad.name) and crashes on them, so the

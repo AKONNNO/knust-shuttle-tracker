@@ -1,7 +1,7 @@
 // Geo helpers used across the app: distance, projection onto a route
 // polyline, bearings, formatting and speed smoothing.
 
-import type { LineGeometry, Stop, TriPoint } from "./types";
+import type { BusLocation, LineGeometry, Stop, TriPoint } from "./types";
 
 const EARTH_RADIUS_M = 6371000;
 
@@ -270,6 +270,31 @@ export function formatDistance(m: number): string {
 export function lineToPoints(g: LineGeometry | null): TriPoint[] {
   if (!g?.coordinates?.length) return [];
   return g.coordinates.map(([lng, lat]) => ({ lat, lng }));
+}
+
+/**
+ * Map-match the latest bus locations onto their route polylines: projects each
+ * raw GPS fix onto the road-snapped route line so rendering and ETA math work
+ * from the road corridor instead of drifted positions (which can land inside
+ * buildings). Fixes further than `maxSnapM` from their route stay raw.
+ */
+export function snapBusLocations(
+  buses: Array<{ id: string; routes: { geometry: LineGeometry | null } | null }>,
+  locations: Record<string, BusLocation>,
+  maxSnapM = 120
+): Record<string, BusLocation> {
+  const out: Record<string, BusLocation> = {};
+  for (const b of buses) {
+    const loc = locations[b.id];
+    if (!loc) continue;
+    const line = lineToPoints(b.routes?.geometry ?? null);
+    const prog = line.length >= 2 ? projectOnPolyline(loc, line) : null;
+    out[b.id] =
+      prog && haversineMeters(loc, prog.point) <= maxSnapM
+        ? { ...loc, lat: prog.point.lat, lng: prog.point.lng }
+        : loc;
+  }
+  return out;
 }
 
 /** Convert stops on a route to (lat, lng) points in position order. */

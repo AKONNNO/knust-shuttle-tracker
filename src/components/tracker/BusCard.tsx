@@ -1,6 +1,7 @@
 import { Bus as BusIcon, Wifi, WifiOff, ChevronRight, MessageSquare } from "lucide-react";
 import type { LiveBus } from "@/lib/types";
 import { OccupancyBadge } from "@/components/tracker/OccupancyBadge";
+import { GpsAccuracyBadge } from "@/components/tracker/GpsAccuracyBadge";
 
 export interface BusEtaInfo {
   nextStopName: string | null;
@@ -17,9 +18,23 @@ interface BusCardProps {
   onSelect: () => void;
   /** Number of student remarks on this ride (0/undefined hides the chip). */
   commentCount?: number;
+  /**
+   * GPS accuracy proxy: metres between the raw GPS fix and its map-matched
+   * position (null = unmatched). Omit to hide the indicator entirely.
+   */
+  gpsAccuracyM?: number | null;
 }
 
-export function BusCard({ bus, routeColor, offline, eta, selected, onSelect, commentCount = 0 }: BusCardProps) {
+export function BusCard({
+  bus,
+  routeColor,
+  offline,
+  eta,
+  selected,
+  onSelect,
+  commentCount = 0,
+  gpsAccuracyM,
+}: BusCardProps) {
   return (
     <button
       onClick={onSelect}
@@ -51,6 +66,9 @@ export function BusCard({ bus, routeColor, offline, eta, selected, onSelect, com
             )}
             {bus.bus_locations?.occupancy ? (
               <OccupancyBadge occupancy={bus.bus_locations.occupancy} />
+            ) : null}
+            {bus.bus_locations && gpsAccuracyM !== undefined ? (
+              <GpsAccuracyBadge accuracyM={gpsAccuracyM} />
             ) : null}
             {offline ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-zinc-200 text-zinc-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">

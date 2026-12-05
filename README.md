@@ -47,6 +47,7 @@ See `.env.example`. All are optional:
 | `VITE_SUPABASE_URL`        | Supabase project URL (browser-safe)                            |
 | `VITE_SUPABASE_ANON_KEY`   | Supabase publishable key (browser-safe)                        |
 | `VITE_MAP_TILE_URL`        | Optional raster tile URL template to replace the OpenFreeMap basemap |
+| `VITE_SITE_URL`            | Public origin used for auth email links (reset/sign-up); must be allow-listed in Supabase Auth → URL Configuration |
 | `SUPABASE_URL`             | Server-only (Nitro + edges): Supabase project URL              |
 | `SUPABASE_SERVICE_ROLE_KEY`| Server-only secret client for backend writes                    |
 | `NITRO_CRON_SECRET`        | Guards the saved-stop notification cron (Nitro layer)           |
@@ -231,7 +232,6 @@ the admin dashboard at any time.
 
 - Client + Nitro deploy to Vercel (`vercel.json` provided); Edge Functions run
   in Supabase and deploy automatically with the project.
-
 ### Supabase Auth redirect + CORS configuration (required)
 
 Supabase email flows return through URLs, so the project's **URL / Providers /
@@ -247,12 +247,21 @@ Supabase → Authentication → URL Configuration (and to the OAuth provider's o
 redirect allowlist if a provider is ever enabled). Do not hardcode `localhost`
 in the code: the app builds these URLs from `window.location.origin` at runtime.
 
+- Auth email links (password reset, sign-up confirmation) target `VITE_SITE_URL`.
+  On Vercel the build derives it automatically from the project's production
+  domain (`VERCEL_PROJECT_PRODUCTION_URL`), so resets sent from a preview or
+  localhost session still land on production. Set `VITE_SITE_URL` explicitly
+  (Vercel env vars or `.env`) to override — e.g. for a specific custom domain.
+- Supabase Auth → URL Configuration must allow every redirect origin: set the
+  **Site URL** to the production URL and add `https://<your-domain>/**` (plus
+  localhost for dev) under **Redirect URLs**. A `redirect_to` that isn't
+  allow-listed makes Supabase fall back to the Site URL instead.
+
 Edge Functions that receive unauthenticated requests (notably `confirm-signup`,
 `verify_jwt: false` so the just-registered caller without a session can reach it)
 respond with `Access-Control-Allow-Origin: *`. That is intentional for this
 public sign-up helper; if you deploy to a tightly locked-down domain, narrow the
 exact origin instead.
-
 - Road snap + walk distance depend on the Nitro API being reachable from the
   client (same origin in dev/preview).
 - Push notifications need the `notify-saved-stops` cron to run in production and
