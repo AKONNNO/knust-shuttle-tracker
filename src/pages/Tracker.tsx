@@ -106,6 +106,10 @@ export default function Tracker() {
   // Leaflet map handles both directly, see below).
   const [reset3d, setReset3d] = useState(0);
   const [fit3d, setFit3d] = useState(0);
+  const [tripFromId, setTripFromId] = useState("");
+  const [tripToId, setTripToId] = useState("");
+  const tripFromRef = useRef("");
+  const tripToRef = useRef("");
   const boundsAppliedRef = useRef(false);
 
   // Check if 3D map tiles are cached on mount
@@ -245,6 +249,7 @@ export default function Tracker() {
       {
         onStopClick: (s) => {
           setSelectedStop((cur) => (cur === s.id ? null : s.id));
+          fillTripPlanner(s.id);
           map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
         },
       }
@@ -318,6 +323,30 @@ export default function Tracker() {
     setReset3d((n) => n + 1);
     map?.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2);
   }
+
+  const fillTripPlanner = (stopId: string) => {
+    if (!tripFromRef.current) {
+      tripFromRef.current = stopId;
+      setTripFromId(stopId);
+    } else if (!tripToRef.current) {
+      tripToRef.current = stopId;
+      setTripToId(stopId);
+    } else {
+      tripFromRef.current = stopId;
+      tripToRef.current = "";
+      setTripFromId(stopId);
+      setTripToId("");
+    }
+  };
+
+  const handleTripFromChange = (id: string) => {
+    tripFromRef.current = id;
+    setTripFromId(id);
+  };
+  const handleTripToChange = (id: string) => {
+    tripToRef.current = id;
+    setTripToId(id);
+  };
 
   const filteredBuses = useMemo(
     () =>
@@ -421,7 +450,10 @@ export default function Tracker() {
                 colorFor={colorFor}
                 onSelectRoute={setSelectedRoute}
                 onSelectBus={setSelectedBus}
-                onSelectStop={setSelectedStop}
+                onSelectStop={(id) => {
+                  setSelectedStop(id);
+                  if (id) fillTripPlanner(id);
+                }}
               />
             ) : (
               <OpenFreeMap3D
@@ -437,7 +469,10 @@ export default function Tracker() {
                 colorFor={colorFor}
                 onSelectRoute={setSelectedRoute}
                 onSelectBus={setSelectedBus}
-                onSelectStop={setSelectedStop}
+                onSelectStop={(id) => {
+                  setSelectedStop(id);
+                  if (id) fillTripPlanner(id);
+                }}
                 onSwitchTo2D={() => switchView("2d")}
                 onFatalError={() => setR3fFallback(true)}
                 resetSignal={reset3d}
@@ -576,7 +611,17 @@ export default function Tracker() {
 
         <SavedStopsPanel buses={busesSnapped} offline={offline} />
 
-        <TripPlanner routes={routes} buses={busesSnapped} stops={stops} offline={offline} colorFor={colorFor} />
+        <TripPlanner
+          routes={routes}
+          buses={busesSnapped}
+          stops={stops}
+          offline={offline}
+          colorFor={colorFor}
+          fromId={tripFromId}
+          toId={tripToId}
+          onFromChange={handleTripFromChange}
+          onToChange={handleTripToChange}
+        />
 
         <StopArrivals stop={arrivalsStop} buses={busesSnapped} colorFor={colorFor} offline={offline} />
 

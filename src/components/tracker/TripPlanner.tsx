@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ArrowDownUp, ArrowRight, MapPin, Route as RouteIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,13 +24,15 @@ interface TripPlannerProps {
   stops: Stop[];
   offline: Record<string, boolean>;
   colorFor: Record<string, string>;
+  fromId: string;
+  toId: string;
+  onFromChange: (id: string) => void;
+  onToChange: (id: string) => void;
 }
 
 const CRUISE_MPS = 8; // nominal campus-shuttle cruise speed
 
-export function TripPlanner({ routes, buses, stops, offline, colorFor }: TripPlannerProps) {
-  const [fromId, setFromId] = useState("");
-  const [toId, setToId] = useState("");
+export function TripPlanner({ routes, buses, stops, offline, colorFor, fromId, toId, onFromChange, onToChange }: TripPlannerProps) {
 
   const options = useMemo<TripOption[]>(() => {
     if (!fromId || !toId || fromId === toId) return [];
@@ -88,8 +90,8 @@ export function TripPlanner({ routes, buses, stops, offline, colorFor }: TripPla
   const toStop = stops.find((s) => s.id === toId);
 
   const swap = () => {
-    setFromId(toId);
-    setToId(fromId);
+    onFromChange(toId);
+    onToChange(fromId);
   };
 
   return (
@@ -103,7 +105,7 @@ export function TripPlanner({ routes, buses, stops, offline, colorFor }: TripPla
           <span className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> From
           </span>
-          <Select value={fromId} onValueChange={setFromId}>
+          <Select value={fromId} onValueChange={onFromChange}>
             <SelectTrigger className="h-9 rounded-xl text-xs">
               <SelectValue placeholder="Pick a stop" />
             </SelectTrigger>
@@ -121,7 +123,7 @@ export function TripPlanner({ routes, buses, stops, offline, colorFor }: TripPla
           <span className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
             <span className="h-2 w-2 rounded-full bg-red-500" /> To
           </span>
-          <Select value={toId} onValueChange={setToId}>
+          <Select value={toId} onValueChange={onToChange}>
             <SelectTrigger className="h-9 rounded-xl text-xs">
               <SelectValue placeholder="Pick a stop" />
             </SelectTrigger>
