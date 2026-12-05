@@ -154,6 +154,10 @@ export default function Tracker() {
       // time 3D is entered explicitly. If it fails to load it automatically
       // falls back to the R3F scene via onFatalError.
       setR3fFallback(false);
+      // Preflight the MapLibre chunk: if the module can't be fetched right now
+      // (e.g. a stale service worker serving HTML for /src URLs), route to the
+      // R3F fallback scene instead of letting lazy() reject and blank the map.
+      import("@/components/map/OpenFreeMap3D").catch(() => setR3fFallback(true));
       if (map) setMap(null);
     }
   }
