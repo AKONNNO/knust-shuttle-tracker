@@ -118,7 +118,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
 
         {data && (
           <>
-            <CampusGround data={data} palette={palette} />
+            <CampusGround data={data} palette={palette} mode={props.mode} />
             <Buildings3D data={data} mode={props.mode} />
             <Trees data={data} mode={props.mode} />
           </>
