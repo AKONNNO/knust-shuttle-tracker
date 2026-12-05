@@ -10,6 +10,7 @@ import { useOsmBuildings } from "@/hooks/useOsmBuildings";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { CampusGround } from "./CampusGround";
 import { Buildings3D } from "./Buildings3D";
+import { Fireflies } from "./Fireflies";
 import { Trees } from "./Trees";
 import { TransitLayer3D } from "./TransitLayer3D";
 import { SceneAttribution } from "./SceneAttribution";
@@ -121,6 +122,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
             <CampusGround data={data} palette={palette} mode={props.mode} />
             <Buildings3D data={data} mode={props.mode} />
             <Trees data={data} mode={props.mode} />
+            {props.mode === "dark" && <Fireflies data={data} />}
           </>
         )}
 

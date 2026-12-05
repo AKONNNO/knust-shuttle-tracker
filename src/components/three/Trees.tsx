@@ -13,7 +13,7 @@ interface TreesProps {
   mode: "light" | "dark";
 }
 
-interface TreeSpot {
+export interface TreeSpot {
   x: number;
   z: number;
   scale: number;
@@ -43,7 +43,7 @@ function ringArea(ring: Array<[number, number]>): number {
   return Math.abs(a / 2);
 }
 
-function scatterSpots(data: OsmDataSet): TreeSpot[] {
+export function scatterSpots(data: OsmDataSet): TreeSpot[] {
   const spots: TreeSpot[] = [];
   data.green.forEach((g, gi) => {
     const ring = g.points;
