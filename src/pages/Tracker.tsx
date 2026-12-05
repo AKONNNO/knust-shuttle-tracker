@@ -12,7 +12,14 @@ import { BusLayer } from "@/components/map/BusLayer";
 // The 3D views are code-split so 2D users never download the MapLibre engine
 // (OpenFreeMap3D) or the R3F/three stack (Campus3DScene) — they only load once
 // the user switches to 3D for the first time.
-const OpenFreeMap3D = lazy(() => import("@/components/map/OpenFreeMap3D"));
+const OpenFreeMap3D = lazy(() =>
+  // Transient import failures (a hot reload invalidating the chunk mid-flight,
+  // or a stale service worker response) are recoverable — retry once so the 3D
+  // switch heals itself instead of bouncing to the error overlay.
+  import("@/components/map/OpenFreeMap3D").catch(() =>
+    import("@/components/map/OpenFreeMap3D")
+  )
+);
 const Campus3DScene = lazy(() =>
   import("@/components/three/Campus3DScene").then((m) => ({ default: m.Campus3DScene }))
 );

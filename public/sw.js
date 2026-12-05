@@ -1,5 +1,5 @@
 /* KNUST Shuttle — service worker (push + offline shell). */
-const CACHE = "knust-shuttle-v3";
+const CACHE = "knust-shuttle-v4";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -31,8 +31,25 @@ async function putInCache(request, response) {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || !request.url.startsWith(self.location.origin)) return;
+
+  const url = new URL(request.url);
+
+  // Never intercept Vite dev-server traffic: source modules (/src/...), Vite
+  // internals (/@vite, /@fs, /@id, /@react-refresh) and HMR/transform requests
+  // (?import, ?t=, ?url, ...). Serving or caching the dev server's live modules
+  // is what produces "Failed to fetch dynamically imported module" after hot
+  // reloads. In production these paths don't exist (modules are content-hashed
+  // under /assets/), so this guard is a no-op there.
+  if (
+    url.pathname.startsWith("/src/") ||
+    url.pathname.startsWith("/@") ||
+    /[?&](import|direct|url|raw|worker|t)=/.test(url.search)
+  ) {
+    return;
+  }
+
   // Skip API calls — never serve stale JSON.
-  if (request.url.includes("/api/")) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   // Page navigations: network-first so every deploy is picked up immediately.
   // The cached shell is only used when offline.
