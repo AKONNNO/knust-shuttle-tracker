@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowDownUp, ArrowRight, MapPin, Route as RouteIcon } from "lucide-react";
+import { ArrowDownUp, ArrowRight, MapPin, Route as RouteIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -96,9 +96,23 @@ export function TripPlanner({ routes, buses, stops, offline, colorFor, fromId, t
 
   return (
     <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
-      <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        <MapPin className="h-3.5 w-3.5" /> Trip planner
-      </p>
+      <div className="flex items-center justify-between">
+        <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <MapPin className="h-3.5 w-3.5" /> Trip planner
+        </p>
+        {(fromId || toId) && (
+          <button
+            onClick={() => {
+              onFromChange("");
+              onToChange("");
+            }}
+            className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <X className="inline h-3 w-3 mr-0.5" />
+            Clear
+          </button>
+        )}
+      </div>
 
       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2">
         <label className="space-y-1">
