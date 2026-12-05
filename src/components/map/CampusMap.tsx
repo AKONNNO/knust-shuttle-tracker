@@ -15,16 +15,16 @@ import {
 // to force a single source.
 const LIGHT_TILE_SOURCES = [
   {
-    url: "https://tile.openfreemap.org/styles/liberty/{z}/{x}/{y}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://openfreemap.org">OpenFreeMap</a>',
-    maxZoom: 20,
-  },
-  {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
+  },
+  {
+    url: "https://tile.openfreemap.org/styles/liberty/{z}/{x}/{y}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://openfreemap.org">OpenFreeMap</a>',
+    maxZoom: 20,
   },
   {
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
@@ -83,13 +83,19 @@ function setBasemap(map: L.Map, mode: MapMode) {
   const apply = () => {
     state.layer?.remove();
     const src = sources[state.index];
-    const layer = L.tileLayer(src.url, { attribution: src.attribution, maxZoom: src.maxZoom });
+    const layer = L.tileLayer(src.url, {
+      attribution: src.attribution,
+      maxZoom: src.maxZoom,
+      keepBuffer: 4,
+      updateWhenZooming: false,
+      updateWhenIdle: true,
+    });
     state.layer = layer;
     layer.on("tileerror", () => {
       state.failures += 1;
       // A whole tileset from one host usually dies together, so after a few
       // failures hop to the next provider instead of showing a blank map.
-      if (state.failures >= 3 && state.index < sources.length - 1) {
+      if (state.failures >= 2 && state.index < sources.length - 1) {
         state.failures = 0;
         state.index += 1;
         apply();
