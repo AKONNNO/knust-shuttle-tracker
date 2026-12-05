@@ -11,6 +11,7 @@ import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { CampusGround } from "./CampusGround";
 import { Buildings3D } from "./Buildings3D";
 import { Fireflies } from "./Fireflies";
+import { NightSky } from "./NightSky";
 import { Trees } from "./Trees";
 import { TransitLayer3D } from "./TransitLayer3D";
 import { SceneAttribution } from "./SceneAttribution";
@@ -123,6 +124,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
             <Buildings3D data={data} mode={props.mode} />
             <Trees data={data} mode={props.mode} />
             {props.mode === "dark" && <Fireflies data={data} />}
+            {props.mode === "dark" && <NightSky />}
           </>
         )}
 
