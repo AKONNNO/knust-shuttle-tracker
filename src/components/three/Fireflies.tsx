@@ -62,9 +62,9 @@ export function Fireflies({ data }: { data: OsmDataSet }) {
     for (const t of spots) {
       for (let k = 0; k < PER_TREE; k++) {
         const ang = rng() * Math.PI * 2;
-        const rad = 1.5 + rng() * 4.5;
+        const rad = 4 + rng() * 10;
         pos[i * 3] = t.x + Math.cos(ang) * rad;
-        pos[i * 3 + 1] = 1.2 + rng() * 5.5 * t.scale;
+        pos[i * 3 + 1] = 3 + rng() * 16 * t.scale;
         pos[i * 3 + 2] = t.z + Math.sin(ang) * rad;
         phase[i] = rng() * Math.PI * 2;
         speed[i] = 0.35 + rng() * 0.75;

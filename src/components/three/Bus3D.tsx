@@ -131,15 +131,15 @@ export function Bus3D({ location, name, color, selected, offline, onSelect }: Bu
       )}
 
       {/* Bus name label */}
-      <Billboard position={[0, 9, 0]}>
+      <Billboard position={[0, 14, 0]}>
         <Text
-          fontSize={5}
+          fontSize={9}
           color="#ffffff"
-          outlineWidth={0.35}
+          outlineWidth={0.7}
           outlineColor="#000000"
           anchorX="center"
           anchorY="bottom"
-          maxWidth={40}
+          maxWidth={80}
         >
           {name}
         </Text>

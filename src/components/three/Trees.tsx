@@ -86,10 +86,12 @@ export function Trees({ data, mode }: TreesProps) {
     if (spots.length === 0) return null;
 
     // Origins at the base so per-instance scaling grows trees upward.
-    const trunkGeom = new THREE.CylinderGeometry(0.32, 0.45, 3, 6);
-    trunkGeom.translate(0, 1.5, 0);
-    const canopyGeom = new THREE.IcosahedronGeometry(2.5, 0);
-    canopyGeom.translate(0, 5, 0);
+    // Trees are built ~3× life-size so they read clearly at the default
+    // camera distance instead of looking like shrubs.
+    const trunkGeom = new THREE.CylinderGeometry(0.9, 1.3, 9, 6);
+    trunkGeom.translate(0, 4.5, 0);
+    const canopyGeom = new THREE.IcosahedronGeometry(7, 0);
+    canopyGeom.translate(0, 15, 0);
 
     const trunkMat = new THREE.MeshStandardMaterial({
       color: mode === "dark" ? "#4a3524" : "#6b4a2f",

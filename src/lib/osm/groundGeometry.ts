@@ -38,7 +38,7 @@ export function buildGroundPlane(
   // PlaneGeometry is created in the XY plane (a vertical wall); lay it flat
   // onto the XZ ground plane before moving it into place.
   geom.rotateX(-Math.PI / 2);
-  geom.translate(center[0], 0, center[1]);
+  geom.translate(center[0], 0, -center[1]);
   return colorize(geom, color);
 }
 
@@ -111,8 +111,10 @@ export function buildRoadRibbon(
       const [nx2, nz2] = left[i + 1];
       const [rx2, rz2] = right[i + 1];
       // two triangles per quad (non-indexed)
-      arr.push(lx, y, lz, rx, y, rz, nx2, y, nz2);
-      arr.push(nx2, y, nz2, rx, y, rz, rx2, y, rz2);
+      // Negate Z to match the rotateX(-π/2) convention used by buildings
+      // and the projectToWorld() transit projection.
+      arr.push(lx, y, -lz, rx, y, -rz, nx2, y, -nz2);
+      arr.push(nx2, y, -nz2, rx, y, -rz, rx2, y, -rz2);
     }
     if (!arr.length) continue;
     const g = new THREE.BufferGeometry();

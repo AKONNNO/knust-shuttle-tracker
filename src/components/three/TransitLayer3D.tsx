@@ -96,12 +96,12 @@ export function TransitLayer3D({
           position={[s.pos[0], 0.02, s.pos[1]]}
           onClick={(e) => { e.stopPropagation(); onSelectStop(selectedStop === s.id ? null : s.id); }}
         >
-          <mesh position={[0, 1.5, 0]}>
-            <cylinderGeometry args={[0.35, 0.35, 3, 8]} />
+          <mesh position={[0, 4, 0]}>
+            <cylinderGeometry args={[0.7, 0.7, 8, 8]} />
             <meshStandardMaterial color="#444" />
           </mesh>
-          <mesh position={[0, 3.6, 0]}>
-            <sphereGeometry args={[1.6, 16, 16]} />
+          <mesh position={[0, 9.5, 0]}>
+            <sphereGeometry args={[3.2, 16, 16]} />
             <meshStandardMaterial
               color={s.selected ? "#E8A33D" : accent}
               emissive={s.selected ? "#E8A33D" : accent}
@@ -109,20 +109,20 @@ export function TransitLayer3D({
             />
           </mesh>
           {s.selected && (
-            <sprite position={[0, 6.5, 0]} scale={[9, 9, 1]}>
+            <sprite position={[0, 16, 0]} scale={[18, 18, 1]}>
               <spriteMaterial map={getPinTexture(accent)} transparent depthWrite={false} />
             </sprite>
           )}
           {/* Stop name label */}
-          <Billboard position={[0, 7.5, 0]}>
+          <Billboard position={[0, 17, 0]}>
             <Text
-              fontSize={4.5}
+              fontSize={9}
               color={mode === "dark" ? "#e8e8e8" : "#1a2e1a"}
-              outlineWidth={0.35}
+              outlineWidth={0.7}
               outlineColor={mode === "dark" ? "#000000" : "#ffffff"}
               anchorX="center"
               anchorY="bottom"
-              maxWidth={45}
+              maxWidth={90}
             >
               {s.name}
             </Text>

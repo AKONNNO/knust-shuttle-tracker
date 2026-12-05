@@ -13,6 +13,10 @@ interface Buildings3DProps {
   mode: "light" | "dark";
 }
 
+// The campus reads as a miniature at the default camera distance, so every
+// extrusion is stretched vertically to make the skyline clearly visible.
+const HEIGHT_SCALE = 3;
+
 export function Buildings3D({ data, mode }: Buildings3DProps) {
   const output = useMemo(() => buildBuildingsGeometry(data, mode), [data, mode]);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -64,8 +68,8 @@ export function Buildings3D({ data, mode }: Buildings3DProps) {
       cx /= ring.length;
       cz /= ring.length;
       const meta = output.meta[b.id];
-      const height = meta?.height ?? 10;
-      label = { position: [cx, height + 5, -cz], name };
+      const height = (meta?.height ?? 10) * HEIGHT_SCALE;
+      label = { position: [cx, height + 6, -cz], name };
     }
   }
 
@@ -73,6 +77,7 @@ export function Buildings3D({ data, mode }: Buildings3DProps) {
     <>
       <mesh
         geometry={output.geometry}
+        scale={[1, HEIGHT_SCALE, 1]}
         onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
       >
@@ -81,7 +86,7 @@ export function Buildings3D({ data, mode }: Buildings3DProps) {
       {label && (
         <Billboard position={label.position}>
           <Text
-            fontSize={5}
+            fontSize={9}
             color={mode === "dark" ? "#e8e8e8" : "#1a2e1a"}
             outlineWidth={0.4}
             outlineColor={mode === "dark" ? "#000000" : "#ffffff"}
