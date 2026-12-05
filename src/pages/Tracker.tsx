@@ -36,6 +36,7 @@ import {
   haversineMeters,
   lineToPoints,
   routeNetworkBounds,
+  snapBusLocations,
 } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
 import { CAMPUS_CENTER } from "@/lib/constants";
@@ -171,6 +172,24 @@ export default function Tracker() {
     [buses, orderedStopsFor]
   );
 
+  // Map-match raw GPS fixes onto route polylines: buses render (and ETAs
+  // compute) from the road corridor, not from drifted positions that can land
+  // inside buildings. Fixes >120 m off their route stay raw.
+  const snappedLocations = useMemo(
+    () => snapBusLocations(busesWithStops, locations),
+    [busesWithStops, locations]
+  );
+
+  // The same map-matched positions folded into the bus objects for ETA math.
+  const busesSnapped: LiveBusWithStops[] = useMemo(
+    () =>
+      busesWithStops.map((b) => {
+        const loc = snappedLocations[b.id];
+        return loc ? { ...b, bus_locations: loc } : b;
+      }),
+    [busesWithStops, snappedLocations]
+  );
+
   // Nearest stop from the user's location (falls back to a map-tapped stop).
   const nearestStop = useMemo<Stop | null>(() => {
     if (!me) return null;
@@ -256,11 +275,11 @@ export default function Tracker() {
   // Fly to the selected bus when the user picks it (or on fit-request).
   useEffect(() => {
     if (!map || !selectedBus) return;
-    const loc = locations[selectedBus];
+    const loc = snappedLocations[selectedBus];
     if (loc) {
       map.flyTo([loc.lat, loc.lng], Math.max(map.getZoom(), 16.4), { duration: 1.2 });
     }
-  }, [map, selectedBus, locations, fitRequested]);
+  }, [map, selectedBus, snappedLocations, fitRequested]);
 
   function fitAll() {
     if (!map) {
@@ -268,8 +287,8 @@ export default function Tracker() {
       setFit3d((n) => n + 1);
       return;
     }
-    const points = busesWithStops
-      .map((b) => locations[b.id])
+    const points = busesSnapped
+      .map((b) => snappedLocations[b.id])
       .filter(Boolean)
       .map((l) => [l!.lat, l!.lng] as [number, number]);
     if (points.length) {
@@ -290,12 +309,12 @@ export default function Tracker() {
   const filteredBuses = useMemo(
     () =>
       selectedRoute === null
-        ? busesWithStops
-        : busesWithStops.filter((b) => b.route_id === selectedRoute),
-    [busesWithStops, selectedRoute]
+        ? busesSnapped
+        : busesSnapped.filter((b) => b.route_id === selectedRoute),
+    [busesSnapped, selectedRoute]
   );
 
-  const selectedBusObj = busesWithStops.find((b) => b.id === selectedBus) ?? null;
+  const selectedBusObj = busesSnapped.find((b) => b.id === selectedBus) ?? null;
   const selectedUpcoming = selectedBusObj ? computeUpcoming(selectedBusObj) : null;
 
   // Live remark counts per shuttle, shown as chips on the bus cards.
@@ -332,7 +351,7 @@ export default function Tracker() {
     };
   };
 
-  const liveCount = busesWithStops.filter((b) => !offline[b.id]).length;
+  const liveCount = busesSnapped.filter((b) => !offline[b.id]).length;
 
   return (
     <div className="space-y-4">
@@ -381,7 +400,7 @@ export default function Tracker() {
                 routes={routes}
                 stops={stops}
                 buses={busesWithStops}
-                locations={locations}
+                locations={snappedLocations}
                 offline={offline}
                 selectedRoute={selectedRoute}
                 selectedBus={selectedBus}
@@ -397,7 +416,7 @@ export default function Tracker() {
                 routes={routes}
                 stops={stops}
                 buses={busesWithStops}
-                locations={locations}
+                locations={snappedLocations}
                 offline={offline}
                 selectedRoute={selectedRoute}
                 selectedBus={selectedBus}
@@ -417,7 +436,7 @@ export default function Tracker() {
               <CampusMap onReady={setMap} className="h-full w-full" dragRotate basemap={mapMode} />
 
               {/* Live bus markers (interpolated + heading-aware) */}
-              {map && <BusLayer map={map} locations={locations} offline={offline} />}
+              {map && <BusLayer map={map} locations={snappedLocations} offline={offline} />}
             </>
           )}
 
@@ -542,11 +561,11 @@ export default function Tracker() {
       <div className="mt-4 lg:mt-0 space-y-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-1 scrollbar-none">
         <NearestStopCard stops={stops} routeNamesByStop={routesByStop} />
 
-        <SavedStopsPanel buses={busesWithStops} offline={offline} />
+        <SavedStopsPanel buses={busesSnapped} offline={offline} />
 
-        <TripPlanner routes={routes} buses={busesWithStops} stops={stops} offline={offline} colorFor={colorFor} />
+        <TripPlanner routes={routes} buses={busesSnapped} stops={stops} offline={offline} colorFor={colorFor} />
 
-        <StopArrivals stop={arrivalsStop} buses={busesWithStops} colorFor={colorFor} offline={offline} />
+        <StopArrivals stop={arrivalsStop} buses={busesSnapped} colorFor={colorFor} offline={offline} />
 
         {arrivalsStop && <WatchStopCard stop={arrivalsStop} />}
 
