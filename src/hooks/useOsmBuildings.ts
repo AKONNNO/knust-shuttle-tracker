@@ -52,20 +52,46 @@ function getStaticFallback(): OsmDataSet {
   if (staticFallback) return staticFallback;
   const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
 
-  // Approximate building footprints around campus center (in lng/lat)
-  // These are rough rectangles representing major campus areas
-  const staticBuildings: Array<{ id: string; outer: Array<[number, number]>; tags: Record<string, string> }> = [
-    { id: "static/main-admin", outer: [[-1.572, 6.675], [-1.571, 6.675], [-1.571, 6.674], [-1.572, 6.674]], tags: { building: "university", name: "Main Administration" } },
-    { id: "static/library", outer: [[-1.570, 6.676], [-1.569, 6.676], [-1.569, 6.675], [-1.570, 6.675]], tags: { building: "library", name: "University Library" } },
-    { id: "static/engineering", outer: [[-1.573, 6.673], [-1.571, 6.673], [-1.571, 6.672], [-1.573, 6.672]], tags: { building: "university", name: "Engineering Block" } },
-    { id: "static/science", outer: [[-1.568, 6.674], [-1.566, 6.674], [-1.566, 6.673], [-1.568, 6.673]], tags: { building: "university", name: "Science Block" } },
-    { id: "static/student-centre", outer: [[-1.574, 6.677], [-1.572, 6.677], [-1.572, 6.676], [-1.574, 6.676]], tags: { building: "university", name: "Student Centre" } },
+  // Approximate building footprints around campus center (in lng/lat).
+  // Rough rectangles with explicit level counts so the offline model still
+  // shows a properly elevated campus skyline.
+  const rect = (
+    id: string,
+    w: number,
+    s: number,
+    e: number,
+    n: number,
+    tags: Record<string, string>
+  ): { id: string; outer: Array<[number, number]>; tags: Record<string, string> } => ({
+    id,
+    outer: [
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+    ],
+    tags,
+  });
+
+  const staticBuildings = [
+    rect("static/main-admin", -1.5725, 6.6742, -1.5712, 6.6752, { building: "university", name: "Main Administration", "building:levels": "5" }),
+    rect("static/library", -1.5702, 6.6755, -1.5692, 6.6763, { building: "library", amenity: "library", name: "University Library", "building:levels": "4" }),
+    rect("static/engineering", -1.5738, 6.6722, -1.5722, 6.6732, { building: "university", name: "Engineering Block", "building:levels": "4" }),
+    rect("static/science", -1.5678, 6.6732, -1.5664, 6.6742, { building: "university", name: "Science Block", "building:levels": "3" }),
+    rect("static/student-centre", -1.5742, 6.6762, -1.5728, 6.6772, { building: "university", name: "Student Centre", "building:levels": "3" }),
+    rect("static/hall-1", -1.5762, 6.6748, -1.5752, 6.6756, { building: "dormitory", name: "Residence Hall 1", "building:levels": "6" }),
+    rect("static/hall-2", -1.5762, 6.6736, -1.5752, 6.6744, { building: "dormitory", name: "Residence Hall 2", "building:levels": "6" }),
+    rect("static/hall-3", -1.5652, 6.6752, -1.5642, 6.676, { building: "dormitory", name: "Residence Hall 3", "building:levels": "5" }),
+    rect("static/auditorium", -1.5718, 6.6762, -1.5706, 6.677, { building: "university", name: "Great Hall", "building:levels": "2" }),
+    rect("static/sports", -1.5688, 6.6712, -1.5672, 6.672, { building: "university", name: "Sports Complex", "building:levels": "2" }),
+    rect("static/business", -1.5698, 6.6722, -1.5686, 6.673, { building: "university", name: "Business School", "building:levels": "4" }),
+    rect("static/health", -1.5662, 6.6762, -1.5652, 6.6768, { building: "hospital", name: "Health Sciences", "building:levels": "3" }),
   ];
 
-  const buildings: ProjectedBuilding[] = staticBuildings.map((b) => ({
+  const buildings: ProjectedBuilding[] = staticBuildings.map((b, i) => ({
     id: b.id,
     osmType: "way" as const,
-    osmId: 0,
+    osmId: i + 1,
     tags: b.tags,
     rings: {
       outer: projectLngLatArray(b.outer, proj),
@@ -109,7 +135,19 @@ function getStaticFallback(): OsmDataSet {
     },
   ];
 
-  staticFallback = { buildings, roads, green, water: [] };
+  const water: ProjectedGround[] = [
+    {
+      id: "static/pond",
+      tags: { natural: "water" },
+      closed: true,
+      points: projectLngLatArray(
+        [[-1.5695, 6.6705], [-1.5675, 6.6705], [-1.5675, 6.6718], [-1.5695, 6.6718]],
+        proj
+      ),
+    },
+  ];
+
+  staticFallback = { buildings, roads, green, water };
   return staticFallback;
 }
 
@@ -143,6 +181,9 @@ export function useOsmBuildings() {
     },
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+    // While Overpass is down, quietly retry every minute so the real campus
+    // model replaces the offline one as soon as the network recovers.
+    refetchInterval: (q) => (q.state.status === "error" ? 60_000 : false),
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
     // Fallback to static data if all retries fail (keeps app functional)

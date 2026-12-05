@@ -1,8 +1,11 @@
-// Flat ground for the 3D campus: a muted base plane, green/water polygons and
-// road ribbons, all built from the same projected OSM dataset.
+// Natural ground for the 3D campus: a grass base plane, grass landuse
+// patches, animated flowing water and road ribbons — all built from the same
+// projected OSM dataset. No extruded buildings: land reads as grass and water
+// visibly flows.
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { CAMPUS_CENTER, CORE_CAMPUS_BBOX } from "@/lib/constants";
 import { bboxWidthMeters, createProjector, projectLngLat } from "@/lib/osm/projection";
 import { buildGroundPlane, buildPolygonLayer, buildRoadRibbon } from "@/lib/osm/groundGeometry";
@@ -14,6 +17,37 @@ interface CampusGroundProps {
   palette: ScenePalette;
 }
 
+/** Seamless wavy canvas texture, scrolled over time to read as flowing water. */
+function makeWaterTexture(palette: ScenePalette): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = palette.water;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = "rgba(255,255,255,0.16)";
+  ctx.lineWidth = 3;
+  const rows = 26;
+  for (let i = 0; i < rows; i++) {
+    ctx.beginPath();
+    const y0 = (i / rows) * 256;
+    // Phase steps in whole cycles across the tile so the pattern repeats
+    // seamlessly when the texture wraps vertically.
+    const phase = (i * Math.PI * 2 * 3) / rows;
+    for (let x = 0; x <= 256; x += 8) {
+      const y = y0 + Math.sin((x / 256) * Math.PI * 4 + phase) * 4;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function CampusGround({ data, palette }: CampusGroundProps) {
   const layers = useMemo(() => {
     const proj = createProjector(CAMPUS_CENTER.lat, CAMPUS_CENTER.lng);
@@ -23,7 +57,8 @@ export function CampusGround({ data, palette }: CampusGroundProps) {
     const center = projectLngLat(centerLng, centerLat, proj);
     const width = bboxWidthMeters(CORE_CAMPUS_BBOX, proj);
 
-    const plane = buildGroundPlane(center, width * 1.8, palette.ground);
+    // The whole land plane reads as grass; landuse polygons share the tone.
+    const plane = buildGroundPlane(center, width * 1.8, palette.green);
     const green = data.green.length
       ? buildPolygonLayer(data.green, palette.green, 0.01)
       : null;
@@ -50,12 +85,27 @@ export function CampusGround({ data, palette }: CampusGroundProps) {
     []
   );
 
+  const waterTex = useMemo(() => makeWaterTexture(palette), [palette]);
+  useEffect(() => () => waterTex.dispose(), [waterTex]);
+
+  // Scroll the wave texture so the water visibly flows across the surface.
+  useFrame((_, dt) => {
+    waterTex.offset.x += dt * 0.015;
+    waterTex.offset.y += dt * 0.03;
+  });
+
   return (
     <>
       <mesh geometry={layers.plane} material={material} />
       {layers.green && <mesh geometry={layers.green} material={material} />}
-      {layers.water && <mesh geometry={layers.water} material={material} />}
-      {layers.roads && <mesh geometry={layers.roads} material={material} />}
+      {layers.water && (
+        <mesh geometry={layers.water} position={[0, 0.04, 0]}>
+          <meshBasicMaterial map={waterTex} transparent opacity={0.95} />
+        </mesh>
+      )}
+      {layers.roads && (
+        <mesh geometry={layers.roads} position={[0, 0.1, 0]} material={material} />
+      )}
     </>
   );
 }

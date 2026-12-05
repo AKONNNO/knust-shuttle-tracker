@@ -1,11 +1,19 @@
 // Local metre projection for the 3D scene.
 //
-// We use a simple equirectangular projection around a fixed origin so that
-// lon/lat from Overpass, route polylines and stop points all land in the same
-// [x, z] metre space: x = east, z = -north. Distances stay accurate to well
-// under a metre across a 1.5 km AOI, which is perfect for styling.
+// We use a Web-Mercator projection around a fixed origin (the same frame the
+// raster/vector tile basemaps use) so that lon/lat from Overpass, route
+// polylines, stop points and tile imagery all land in one exact [x, z] metre
+// space: x = east, z = -north. Scale stays within ~0.7% of true metres across
+// the campus AOI, which is perfect for styling.
 
-const EARTH_RADIUS_M = 6371000;
+// Web-Mercator sphere radius.
+const EARTH_RADIUS_M = 6378137;
+
+/** Web-Mercator log-tan latitude used for tile-aligned projection. */
+function mercY(latDeg: number): number {
+  const rad = (latDeg * Math.PI) / 180;
+  return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+}
 
 export interface Projector {
   originLat: number;
@@ -22,11 +30,9 @@ export function projectLngLat(
   lat: number,
   proj: Projector
 ): [number, number] {
-  const cosLat = Math.cos((proj.originLat * Math.PI) / 180);
   const dLon = ((lng - proj.originLng) * Math.PI) / 180;
-  const dLat = ((lat - proj.originLat) * Math.PI) / 180;
-  const x = EARTH_RADIUS_M * cosLat * dLon;
-  const z = -EARTH_RADIUS_M * dLat;
+  const x = EARTH_RADIUS_M * dLon;
+  const z = -EARTH_RADIUS_M * (mercY(lat) - mercY(proj.originLat));
   return [x, z];
 }
 

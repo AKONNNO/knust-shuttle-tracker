@@ -1,19 +1,16 @@
-// The full 3D campus view: R3F <Canvas> with lights, fog, orbit controls, the
-// building block city, flat ground and live transit, plus the HUD overlays
-// (loading / error / attribution / building info panel).
+// The full 3D campus view: R3F <Canvas> with lights, fog, orbit controls, a
+// natural ground (grass land, flowing water, road ribbons) and live transit,
+// plus the HUD overlays (loading / error / attribution).
 
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, type CSSProperties } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Box, RefreshCcw } from "lucide-react";
 import { useOsmBuildings } from "@/hooks/useOsmBuildings";
-import type { BuildingMeta } from "@/lib/osm/buildingsGeometry";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
-import { Buildings } from "./Buildings";
 import { CampusGround } from "./CampusGround";
 import { TransitLayer3D } from "./TransitLayer3D";
 import { SceneAttribution } from "./SceneAttribution";
-import { BuildingInfoPanel } from "./BuildingInfoPanel";
 import { projectToWorld, SCENE_PALETTE } from "./tracker-3d";
 import { CAMPUS_BOUNDS } from "@/lib/constants";
 
@@ -78,8 +75,6 @@ function CameraRig({ desired }: { desired: [number, number, number] }) {
 
 export function Campus3DScene(props: Campus3DSceneProps) {
   const { data, isLoading, isError, refetch } = useOsmBuildings();
-  const [hoveredBuilding, setHoveredBuilding] = useState<BuildingMeta | null>(null);
-  const [selectedBuilding, setSelectedBuilding] = useState<BuildingMeta | null>(null);
   const palette = SCENE_PALETTE[props.mode];
 
   const desired: [number, number, number] = useMemo(() => {
@@ -119,19 +114,7 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         />
         <directionalLight position={[-260, 120, -260]} intensity={0.35} />
 
-        {data && (
-          <>
-            <CampusGround data={data} palette={palette} />
-            <Buildings
-              data={data}
-              mode={props.mode}
-              hoveredId={hoveredBuilding?.id ?? null}
-              selectedId={selectedBuilding?.id ?? null}
-              onHover={setHoveredBuilding}
-              onSelect={setSelectedBuilding}
-            />
-          </>
-        )}
+        {data && <CampusGround data={data} palette={palette} />}
 
         <TransitLayer3D
           routes={props.routes}
@@ -144,8 +127,8 @@ export function Campus3DScene(props: Campus3DSceneProps) {
           selectedStop={props.selectedStop}
           colorFor={props.colorFor}
           mode={props.mode}
-          onSelectBus={(id) => { setSelectedBuilding(null); props.onSelectBus(id); }}
-          onSelectStop={(id) => { setSelectedBuilding(null); props.onSelectStop(id); }}
+          onSelectBus={props.onSelectBus}
+          onSelectStop={props.onSelectStop}
           onSelectRoute={props.onSelectRoute}
         />
 
@@ -162,7 +145,6 @@ export function Campus3DScene(props: Campus3DSceneProps) {
       </Canvas>
 
       <SceneAttribution />
-      <BuildingInfoPanel meta={selectedBuilding} onClose={() => setSelectedBuilding(null)} />
 
       {/* Loading skeleton: shimmering skyline + ground bar echoing the scene */}
       {isLoading && (
@@ -203,13 +185,6 @@ export function Campus3DScene(props: Campus3DSceneProps) {
         </div>
       )}
 
-      {data && data.buildings.length === 0 && !isLoading && !isError && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-background/40">
-          <div className="glass rounded-2xl px-5 py-3 text-sm font-semibold text-muted-foreground">
-            No buildings in this area.
-          </div>
-        </div>
-      )}
     </div>
   );
 }

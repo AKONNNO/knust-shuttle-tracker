@@ -4,7 +4,9 @@
  */
 import { CAMPUS_CENTER, CORE_CAMPUS_BBOX } from "./constants";
 
-const DB_NAME = "knust-shuttle-buildings-v1";
+// v2: invalidates caches written before the Overpass query also returned
+// roads / green / water, so old buildings-only payloads are re-fetched.
+const DB_NAME = "knust-shuttle-buildings-v2";
 const DB_VERSION = 1;
 const STORE_NAME = "campus-buildings";
 

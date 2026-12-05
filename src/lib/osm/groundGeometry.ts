@@ -35,7 +35,9 @@ export function buildGroundPlane(
   const half = size / 2;
   const color = hexToRgb(colorHex);
   const geom = new THREE.PlaneGeometry(size, size);
-  // PlaneGeometry lies in the XZ plane already; keep y = 0.
+  // PlaneGeometry is created in the XY plane (a vertical wall); lay it flat
+  // onto the XZ ground plane before moving it into place.
+  geom.rotateX(-Math.PI / 2);
   geom.translate(center[0], 0, center[1]);
   return colorize(geom, color);
 }

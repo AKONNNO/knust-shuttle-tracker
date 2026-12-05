@@ -46,8 +46,8 @@ export function Bus3D({ location, name, color, selected, offline, onSelect }: Bu
       onClick={(e) => { e.stopPropagation(); onSelect(); }}
       rotation={[0, headingToYaw(location.heading ?? 0), 0]}
     >
-      {/* shadow */}
-      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* shadow (above the road ribbons so it stays visible) */}
+      <mesh position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[7, 32]} />
         <meshBasicMaterial color="#000000" transparent opacity={0.18} depthWrite={false} />
       </mesh>
@@ -116,7 +116,7 @@ export function Bus3D({ location, name, color, selected, offline, onSelect }: Bu
 
       {/* selection ring */}
       {selected && (
-        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 0.18, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[4.2, 4.8, 32]} />
           <meshBasicMaterial color="#ffffff" transparent opacity={0.9} side={THREE.DoubleSide} />
         </mesh>

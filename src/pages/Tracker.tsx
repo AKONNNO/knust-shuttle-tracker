@@ -113,6 +113,9 @@ export default function Tracker() {
   );
   const [viewMode, setViewMode] = useState<TrackerView>("2d"); // Default to 2D
   const [r3fFallback, setR3fFallback] = useState(false); // R3F scene replaces OpenFreeMap3D when it fails
+  // True when the user explicitly opened the R3F scene (search "r3f"): the
+  // "vector 3D unavailable" warning is then hidden since nothing failed.
+  const [r3fExplicit, setR3fExplicit] = useState(false);
   const [hasEnoughCache, setHasEnoughCache] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   // Imperative "reset view" / "fit all buses" signals for the 3D map (the
@@ -163,6 +166,7 @@ export default function Tracker() {
       // time 3D is entered explicitly. If it fails to load it automatically
       // falls back to the R3F scene via onFatalError.
       setR3fFallback(false);
+      setR3fExplicit(false);
       // Preflight the MapLibre chunk: if the module can't be fetched right now
       // (e.g. a stale service worker serving HTML for /src URLs), route to the
       // R3F fallback scene instead of letting lazy() reject and blank the map.
@@ -450,6 +454,7 @@ export default function Tracker() {
             onOpenR3F={() => {
               setViewMode("3d");
               setR3fFallback(true);
+              setR3fExplicit(true);
               if (map) setMap(null);
             }}
           />
@@ -509,7 +514,10 @@ export default function Tracker() {
                   if (id) fillTripPlanner(id);
                 }}
                 onSwitchTo2D={() => switchView("2d")}
-                onFatalError={() => setR3fFallback(true)}
+                onFatalError={() => {
+                  setR3fFallback(true);
+                  setR3fExplicit(false);
+                }}
                 resetSignal={reset3d}
                 fitSignal={fit3d}
               />
@@ -525,7 +533,7 @@ export default function Tracker() {
           )}
 
           {/* Notice while the R3F fallback 3D scene is active */}
-          {viewMode === "3d" && r3fFallback && (
+          {viewMode === "3d" && r3fFallback && !r3fExplicit && (
             <div className="absolute top-2.5 left-2.5 z-[1000] glass rounded-full pl-2.5 pr-2 py-1.5 flex items-center gap-2 text-[11px] font-bold">
               <Box className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span className="text-muted-foreground">Vector 3D unavailable — showing backup 3D view</span>
