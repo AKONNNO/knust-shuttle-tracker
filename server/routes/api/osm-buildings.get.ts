@@ -36,8 +36,19 @@ function buildQuery(bbox: Bbox): string {
   return [
     "[out:json][timeout:60]",
     "(",
+    // Buildings
     `  way["building"](${s},${w},${n},${e});`,
     `  relation["building"](${s},${w},${n},${e});`,
+    // Roads (campus-relevant highway types)
+    `  way["highway"~"trunk|primary|secondary|tertiary|residential|service|unclassified|footway|path|living_street|track"](${s},${w},${n},${e});`,
+    // Green areas
+    `  way["landuse"~"grass|forest|meadow|recreation_ground|village_green|garden|allotments|park|wood"](${s},${w},${n},${e});`,
+    `  way["leisure"~"park|garden|golf_course|pitch|sports_centre"](${s},${w},${n},${e});`,
+    `  way["natural"~"wood|grassland|scrub"](${s},${w},${n},${e});`,
+    // Water
+    `  way["natural"="water"](${s},${w},${n},${e});`,
+    `  way["waterway"](${s},${w},${n},${e});`,
+    `  way["water"](${s},${w},${n},${e});`,
     ");",
     "out geom;",
   ].join("\n");

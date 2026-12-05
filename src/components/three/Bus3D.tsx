@@ -4,12 +4,14 @@
 import { useRef, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { Billboard, Text } from "@react-three/drei";
 import type { BusLocation } from "@/lib/types";
 import { headingToYaw } from "@/lib/osm/projection";
 import { projectToWorld } from "./tracker-3d";
 
 interface Bus3DProps {
   location: BusLocation;
+  name: string;
   color: string;
   selected: boolean;
   offline: boolean;
@@ -22,7 +24,7 @@ const BUMPER_COLOR = "#33363B";
 const WHEEL_COLOR = "#1F2937";
 const WHEEL_ACCENT = "#F5A623";
 
-export function Bus3D({ location, color, selected, offline, onSelect }: Bus3DProps) {
+export function Bus3D({ location, name, color, selected, offline, onSelect }: Bus3DProps) {
   const group = useRef<THREE.Group>(null);
   const target = useRef({ x: 0, y: 0, z: 0 });
 
@@ -127,6 +129,21 @@ export function Bus3D({ location, color, selected, offline, onSelect }: Bus3DPro
           <meshStandardMaterial color="#9AA0A6" roughness={0.85} metalness={0.05} />
         </mesh>
       )}
+
+      {/* Bus name label */}
+      <Billboard position={[0, 5.5, 0]}>
+        <Text
+          fontSize={1.8}
+          color="#ffffff"
+          outlineWidth={0.14}
+          outlineColor="#000000"
+          anchorX="center"
+          anchorY="bottom"
+          maxWidth={18}
+        >
+          {name}
+        </Text>
+      </Billboard>
     </group>
   );
 }

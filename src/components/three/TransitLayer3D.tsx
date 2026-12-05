@@ -5,7 +5,7 @@
 
 import { useMemo } from "react";
 import * as THREE from "three";
-import { Line } from "@react-three/drei";
+import { Billboard, Line, Text } from "@react-three/drei";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { lineToPoints } from "@/lib/geo";
 import { projectToWorld, SCENE_PALETTE } from "./tracker-3d";
@@ -113,6 +113,20 @@ export function TransitLayer3D({
               <spriteMaterial map={getPinTexture(accent)} transparent depthWrite={false} />
             </sprite>
           )}
+          {/* Stop name label */}
+          <Billboard position={[0, 2.6, 0]}>
+            <Text
+              fontSize={1.6}
+              color={mode === "dark" ? "#e8e8e8" : "#1a2e1a"}
+              outlineWidth={0.12}
+              outlineColor={mode === "dark" ? "#000000" : "#ffffff"}
+              anchorX="center"
+              anchorY="bottom"
+              maxWidth={20}
+            >
+              {s.name}
+            </Text>
+          </Billboard>
         </group>
       ))}
 
@@ -123,6 +137,7 @@ export function TransitLayer3D({
           <Bus3D
             key={b.id}
             location={loc}
+            name={b.name}
             color={colorFor[b.routes?.id ?? ""] ?? colorFor[Object.keys(colorFor)[0]] ?? "#E8A33D"}
             selected={selectedBus === b.id}
             offline={offline[b.id] ?? false}
