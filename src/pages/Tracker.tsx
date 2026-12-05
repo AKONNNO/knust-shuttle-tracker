@@ -190,6 +190,19 @@ export default function Tracker() {
     [busesWithStops, snappedLocations]
   );
 
+  // GPS accuracy proxy per bus: metres between the raw GPS fix and its
+  // map-matched position. Null when unmatched (no route / fix far off-route).
+  // snapBusLocations returns a new object when matched, so an identity check
+  // separates matched fixes from pass-through raw ones.
+  const gpsAccuracyM = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    for (const [id, raw] of Object.entries(locations)) {
+      const snapped = snappedLocations[id];
+      out[id] = snapped && snapped !== raw ? haversineMeters(raw, snapped) : null;
+    }
+    return out;
+  }, [locations, snappedLocations]);
+
   // Nearest stop from the user's location (falls back to a map-tapped stop).
   const nearestStop = useMemo<Stop | null>(() => {
     if (!me) return null;
@@ -645,6 +658,7 @@ export default function Tracker() {
                   eta={etaFor(b)}
                   selected={selectedBus === b.id}
                   commentCount={commentCounts[b.id] ?? 0}
+                  gpsAccuracyM={gpsAccuracyM[b.id] ?? null}
                   onSelect={() => {
                     setSelectedBus((cur) => (cur === b.id ? null : b.id));
                     setFitRequested((n) => n + 1);
