@@ -2,7 +2,9 @@
 // Emails live in auth.users (not exposed via the Data API), so we list them
 // with the service role and only after verifying the caller is an admin.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm";
+// Pinned intentionally to the app's client version (see package.json) so
+// edge runtime and browser share the same Supabase client API.
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

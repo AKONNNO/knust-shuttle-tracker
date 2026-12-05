@@ -1,7 +1,9 @@
 // Admin-only: create a driver user account (email confirmed) and set role='driver'.
 // verify_jwt is false, so we verify the caller's JWT + admin role ourselves.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm";
+// Pinned intentionally to the app's client version (see package.json) so
+// edge runtime and browser share the same Supabase client API.
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,11 +72,15 @@ serve(async (req) => {
       });
     }
 
+    // `admin_created: true` lets the handle_new_user trigger bypass the campus
+    // domain allowlist (a driver may legitimately have a non-campus email). It
+    // never grants a privileged role by itself — the trigger still creates a
+    // student profile, and this function promotes it to driver below.
     const { data: created, error: createErr } = await supabase.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name: full_name ?? null },
+      user_metadata: { full_name: full_name ?? null, admin_created: true },
     });
     if (createErr) {
       console.error("[create-driver] createUser failed", { error: createErr.message });

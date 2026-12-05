@@ -26,6 +26,7 @@ import {
   getTile,
   putTile,
   prefetchStyleAssets,
+  zoomForTileUrl,
 } from "@/lib/tileCache";
 import type { BusLocation, LiveBusWithStops, Route, Stop } from "@/lib/types";
 import { LoaderCircle, Database, AlertTriangle, RefreshCw } from "lucide-react";
@@ -67,6 +68,40 @@ const INITIAL_BEARING = -18;
 
 // Must run before any Map is constructed — module evaluation happens first.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
+
+// Offline tile cache via MapLibre's native `transformRequest` + a custom
+// request protocol. transformRequest routes every vector-Tile request to the
+// `knust-tile` scheme; the protocol handler below serves cache hits straight
+// from IndexedDB and stores freshly fetched tiles. Because it keys by full URL,
+// both the OpenFreeMap light base and the CARTO dark-matter base are cached,
+// keeping dark mode (and offline) working too. This replaces the previous
+// global window.fetch interceptor, which was fragile and only handled OpenFreeMap.
+const TILE_PROTOCOL = "knust-tile";
+const PROTOCOL_PREFIX = `${TILE_PROTOCOL}://`;
+
+// Hook fired after a tile is stored so the component can refresh its
+// "N tiles cached" badge (module-level because addProtocol registers globally).
+let onTilesCached: (() => void) | null = null;
+
+maplibregl.addProtocol(TILE_PROTOCOL, async (params, abortController) => {
+  const url = params.url.startsWith(PROTOCOL_PREFIX)
+    ? params.url.slice(PROTOCOL_PREFIX.length)
+    : params.url;
+
+  // Cache-first: a hit is served directly from IndexedDB.
+  const cached = await getTile(url);
+  if (cached) {
+    return { data: cached };
+  }
+
+  // Miss — fetch, store for next time, and return the tile to MapLibre.
+  const res = await fetch(url, { signal: abortController.signal });
+  if (!res.ok) throw new Error(`Tile fetch failed: ${res.status}`);
+  const data = await res.arrayBuffer();
+  const zoom = zoomForTileUrl(url);
+  void putTile(url, data, zoom).then(() => onTilesCached?.());
+  return { data };
+});
 
 // GeoJSON helpers -------------------------------------------------------------
 
@@ -428,50 +463,15 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
     });
   }, []);
 
-  // Set up fetch interceptor ONCE on mount
+  // Keep the "N tiles cached" badge in sync: hook the module-level cache
+  // listener and show the current count on mount.
   useEffect(() => {
-    const originalFetch = window.fetch.bind(window);
-
-    const interceptor = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
-
-      if (!url.includes("tiles.openfreemap.org")) {
-        return originalFetch(input, init);
-      }
-
-      // Check cache first (fast, synchronous-ish)
-      const cached = await getTile(url);
-      if (cached) {
-        return new Response(cached, {
-          status: 200,
-          headers: { "Content-Type": "application/x-protobuf" },
-        });
-      }
-
-      // Not cached, fetch and cache in background
-      try {
-        const res = await originalFetch(input, init);
-        if (res.ok) {
-          const data = await res.clone().arrayBuffer();
-          // Cache asynchronously (non-blocking)
-          const z = parseInt(url.split("/")[5]) || 0;
-          putTile(url, data, z).then(() => {
-            getCachedCount().then(setCachedCount);
-          });
-        }
-        return res;
-      } catch {
-        return new Response(new ArrayBuffer(0), { status: 503 });
-      }
+    onTilesCached = () => {
+      getCachedCount().then(setCachedCount);
     };
-
-    window.fetch = interceptor;
-
-    // Get initial cached count
     getCachedCount().then(setCachedCount);
-
     return () => {
-      window.fetch = originalFetch;
+      onTilesCached = null;
     };
   }, []);
 
@@ -503,6 +503,10 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       // matching the 2D map's maxBounds lock.
       maxBounds: CAMPUS_BOUNDS,
       attributionControl: false,
+      // Route vector tiles through the IndexedDB-backed cache protocol above;
+      // every other resource (style, fonts, sprites) loads as usual.
+      transformRequest: (url, resourceType) =>
+        resourceType === "Tile" ? { url: `${TILE_PROTOCOL}://${url}` } : { url },
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
@@ -518,7 +522,6 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       bus3dRef.current = createBus3DLayer();
       map.addLayer(bus3dRef.current.layer);
       hydrate(map);
-      warmTileCache(map);
       cacheVisibleTiles();
       prefetchStyleAssets(propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE);
       // A late successful load dismisses any stale transient-error overlay.

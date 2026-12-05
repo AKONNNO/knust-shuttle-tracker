@@ -1,16 +1,29 @@
 /**
  * Fast viewport-based tile caching for offline map support.
- * Only caches tiles currently visible + a small buffer around viewport.
- * Uses cache-first strategy for instant loading.
+ *
+ * Caches vector tiles for BOTH basemaps the 3D view can use — OpenFreeMap's
+ * light base (tiles.openfreemap.org) and CARTO's dark-matter GL base
+ * (basemaps.cartocdn.com) — keyed by full tile URL, so light and dark mode
+ * are both available offline. The store is bounded: once it exceeds MAX_TILES
+ * the oldest entries (by cachedAt) are pruned, LRU-ish. All operations are
+ * best-effort and non-blocking.
  */
-import { CAMPUS_CENTER, CAMPUS_BOUNDS } from "./constants";
-
 const DB_NAME = "knust-shuttle-tiles-v2";
 const DB_VERSION = 1;
 const STORE_TILES = "tiles";
-const TILE_ORIGIN = "https://tiles.openfreemap.org";
 
-// OpenFreeMap tile URL pattern
+/** Hard cap on cached tiles — oldest (by cachedAt) are pruned past this. */
+export const MAX_TILES = 2000;
+
+// Vector tile origins: OpenFreeMap serves the OpenMapTiles schema at
+// /data/openmaptiles; CARTO GL styles serve vector tiles from
+// basemaps.cartocdn.com. transformRequest in the 3D view caches whatever tiles
+// the active style actually fetches, so these bases just drive the viewport
+// pre-warm below.
+export const OPENFREEMAP_TILE_ORIGIN = "https://tiles.openfreemap.org";
+export const CARTO_TILE_ORIGIN = "https://basemaps.cartocdn.com";
+const TILE_ORIGINS = [OPENFREEMAP_TILE_ORIGIN, CARTO_TILE_ORIGIN] as const;
+
 const VECTOR_LAYER = "openmaptiles";
 
 interface TileEntry {
@@ -63,17 +76,52 @@ export async function getTile(url: string): Promise<ArrayBuffer | null> {
 }
 
 /**
- * Store tile in cache (fire and forget, non-blocking).
+ * LRU-ish eviction: once the store exceeds `keep`, delete the oldest entries
+ * (by the cachedAt index) in a fire-and-forget fashion. Non-blocking.
+ */
+async function pruneOldest(database: IDBDatabase, keep: number): Promise<void> {
+  return new Promise((resolve) => {
+    const countReq = database.transaction(STORE_TILES, "readonly").objectStore(STORE_TILES).count();
+    countReq.onsuccess = () => {
+      const count = countReq.result;
+      if (count <= keep) return resolve();
+
+      const toDelete = count - keep;
+      const tx = database.transaction(STORE_TILES, "readwrite");
+      const store = tx.objectStore(STORE_TILES);
+      const index = store.index("cachedAt");
+      let deleted = 0;
+      const cursorReq = index.openCursor();
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor && deleted < toDelete) {
+          store.delete(cursor.primaryKey);
+          deleted++;
+          cursor.continue();
+        }
+      };
+      cursorReq.onerror = () => resolve();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    };
+    countReq.onerror = () => resolve();
+  });
+}
+
+/**
+ * Store tile in cache (fire and forget, non-blocking). Also triggers eviction.
  */
 export async function putTile(url: string, data: ArrayBuffer, zoom: number): Promise<void> {
   try {
     const database = await getDB();
-    return new Promise((resolve) => {
+    await new Promise<void>((resolve) => {
       const tx = database.transaction(STORE_TILES, "readwrite");
       tx.objectStore(STORE_TILES).put({ url, data, cachedAt: Date.now(), zoom });
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve(); // Ignore errors
     });
+    // Keep the store bounded without blocking the caller.
+    void pruneOldest(database, MAX_TILES);
   } catch {
     // Non-blocking
   }
@@ -114,6 +162,15 @@ export async function clearCache(): Promise<void> {
 }
 
 /**
+ * Derive the zoom level from a tile URL, e.g.
+ * ".../data/openmaptiles/16/123/456.pbf" → 16, regardless of the origin.
+ */
+export function zoomForTileUrl(url: string): number {
+  const m = url.match(/\/(\d+)\/\d+\/\d+\.(?:pbf|mvt)$/);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
  * Calculate tile coordinates from lat/lng.
  */
 function latLngToTile(lat: number, lng: number, z: number): [number, number] {
@@ -125,24 +182,31 @@ function latLngToTile(lat: number, lng: number, z: number): [number, number] {
 }
 
 /**
- * Get tile URLs for a bounding box at a specific zoom level.
+ * Vector-tile URL for a given origin/z/x/y. CARTO vector tiles live under
+ * /vector/tiles; OpenFreeMap serves the OpenMapTiles schema at /data/openmaptiles.
  */
-function getTileUrls(
-  bounds: [[number, number], [number, number]],
-  zoom: number
-): string[] {
+function tileUrlFor(origin: string, z: number, x: number, y: number): string {
+  const prefix = origin === CARTO_TILE_ORIGIN ? "/vector/tiles" : `/data/${VECTOR_LAYER}`;
+  return `${origin}${prefix}/${z}/${x}/${y}.pbf`;
+}
+
+/**
+ * Get tile URLs for a bounding box at a specific zoom level, across every
+ * supported basemap origin.
+ */
+function getTileUrls(bounds: [[number, number], [number, number]], zoom: number): string[] {
   const [[west, south], [east, north]] = bounds;
   const z = Math.floor(zoom);
-
-  const [minX, minYTile] = latLngToTile(south, west, z);
-  const [maxX, maxYTile] = latLngToTile(north, east, z);
-
   const maxTile = Math.pow(2, z) - 1;
   const urls: string[] = [];
 
-  for (let x = Math.max(0, minX); x <= Math.min(maxTile, maxX); x++) {
-    for (let y = Math.max(0, Math.min(maxTile, minYTile)); y <= Math.max(0, Math.min(maxTile, maxYTile)); y++) {
-      urls.push(`${TILE_ORIGIN}/data/${VECTOR_LAYER}/${z}/${x}/${y}.pbf`);
+  for (const origin of TILE_ORIGINS) {
+    const [minX, minYTile] = latLngToTile(south, west, z);
+    const [maxX, maxYTile] = latLngToTile(north, east, z);
+    for (let x = Math.max(0, minX); x <= Math.min(maxTile, maxX); x++) {
+      for (let y = Math.max(0, Math.min(maxTile, minYTile)); y <= Math.max(0, Math.min(maxTile, maxYTile)); y++) {
+        urls.push(tileUrlFor(origin, z, x, y));
+      }
     }
   }
   return urls;

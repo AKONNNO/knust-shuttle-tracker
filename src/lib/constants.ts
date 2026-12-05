@@ -46,6 +46,22 @@ export const LOOP_WRAP_HYSTERESIS_M = 200;
 export const FALLBACK_SPEED_MPS = 8;
 
 /**
+ * localStorage flag marking that the user has opened the 3D view at least once.
+ * The idle campus-tile pre-cache (main.tsx) only runs once this is set, so
+ * first-load bandwidth isn't spent on tiles nobody has asked for yet.
+ */
+export const THREED_VIEW_USED_KEY = "knust-shuttle-3d-used";
+
+/**
+ * Default campus email domains accepted for self-registration. Mirrors
+ * app_settings.signup_allowed_domains — the server-side trigger is the source
+ * of truth; this is only used for a friendly client-side pre-check on the
+ * signup form so off-domain users get a clear message instead of a generic
+ * database error.
+ */
+export const SIGNUP_ALLOWED_DOMAINS = ["st.knust.edu.gh", "knust.edu.gh"];
+
+/**
  * Public origin used for auth email links (reset + sign-up confirmation).
  * Set `VITE_SITE_URL` to the deployed site so links sent from a preview or
  * localhost session point at the real site — the URL must also be

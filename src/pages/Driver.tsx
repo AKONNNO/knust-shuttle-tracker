@@ -18,6 +18,7 @@ import {
   Flag,
   Repeat,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useDriverSession } from "@/hooks/useDriverSession";
@@ -36,7 +37,7 @@ interface HistoryTrip extends Trip {
   buses: { name: string } | null;
 }
 
-function Stat({ icon: Icon, label, value, tone }: { icon: any; label: string; value: string; tone?: string }) {
+function Stat({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: string; value: string; tone?: string }) {
   return (
     <div className="rounded-2xl border border-border/70 bg-card p-3.5 flex items-center gap-3">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
@@ -98,9 +99,10 @@ export default function Driver() {
       .eq("id", myBus.id)
       .maybeSingle()
       .then(({ data }) => {
-        const geom = (data?.routes as unknown as { geometry: LineGeometry | null } | null)?.geometry ?? null;
-        if (geom) {
-          updateRoutes(map, routeFeatures([{ geometry: geom as never, color: routeColor(0) }]));
+        const routes = data?.routes as { geometry?: LineGeometry | null } | null;
+            const geom = routes?.geometry ?? null;
+            if (geom) {
+              updateRoutes(map, routeFeatures([{ geometry: geom, color: routeColor(0) }]));
           // Keep the map pinned to the designated route corridor.
           const box = routeNetworkBounds([geom], []);
           if (box) {

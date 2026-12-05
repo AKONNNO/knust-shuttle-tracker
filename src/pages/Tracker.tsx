@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import { Compass, Crosshair, Bus as BusIcon, Route, LoaderCircle, Moon, Sun, Box, RefreshCcw, Eye, EyeOff } from "lucide-react";
 import { useLiveBuses } from "@/hooks/useLiveBuses";
@@ -8,8 +8,21 @@ import { useGeolocation } from "@/hooks/useGeolocation";
 import { useCommentCounts } from "@/hooks/useCommentCounts";
 import { CampusMap, type MapMode } from "@/components/map/CampusMap";
 import { BusLayer } from "@/components/map/BusLayer";
-import { OpenFreeMap3D } from "@/components/map/OpenFreeMap3D";
-import { Campus3DScene } from "@/components/three/Campus3DScene";
+
+// The 3D views are code-split so 2D users never download the MapLibre engine
+// (OpenFreeMap3D) or the R3F/three stack (Campus3DScene) — they only load once
+// the user switches to 3D for the first time.
+const OpenFreeMap3D = lazy(() =>
+  // Transient import failures (a hot reload invalidating the chunk mid-flight,
+  // or a stale service worker response) are recoverable — retry once so the 3D
+  // switch heals itself instead of bouncing to the error overlay.
+  import("@/components/map/OpenFreeMap3D").catch(() =>
+    import("@/components/map/OpenFreeMap3D")
+  )
+);
+const Campus3DScene = lazy(() =>
+  import("@/components/three/Campus3DScene").then((m) => ({ default: m.Campus3DScene }))
+);
 import {
   getInitialTrackerView,
   TRACKER_VIEW_KEY,
@@ -39,7 +52,7 @@ import {
   snapBusLocations,
 } from "@/lib/geo";
 import { Button } from "@/components/ui/button";
-import { CAMPUS_CENTER } from "@/lib/constants";
+import { CAMPUS_CENTER, THREED_VIEW_USED_KEY } from "@/lib/constants";
 import { getCachedCount } from "@/lib/tileCache";
 
 // Minimum cached tiles before 3D map is considered ready
@@ -142,10 +155,18 @@ export default function Tracker() {
   function switchView(v: TrackerView) {
     setViewMode(v);
     if (v === "3d") {
+      // First 3D use arms the idle campus-tile pre-cache (main.tsx) for later
+      // visits, and warms the tiles right now so this load is fast.
+      localStorage.setItem(THREED_VIEW_USED_KEY, "1");
+      import("@/lib/buildingsCache").then((m) => m.prefetchCampusTiles());
       // OpenFreeMap3D stays the primary 3D view: give it a fresh chance each
       // time 3D is entered explicitly. If it fails to load it automatically
       // falls back to the R3F scene via onFatalError.
       setR3fFallback(false);
+      // Preflight the MapLibre chunk: if the module can't be fetched right now
+      // (e.g. a stale service worker serving HTML for /src URLs), route to the
+      // R3F fallback scene instead of letting lazy() reject and blank the map.
+      import("@/components/map/OpenFreeMap3D").catch(() => setR3fFallback(true));
       if (map) setMap(null);
     }
   }
@@ -310,9 +331,8 @@ export default function Tracker() {
       .filter(Boolean)
       .map((l) => [l!.lat, l!.lng] as [number, number]);
     if (points.length) {
-      // Leaflet's fitBounds accepts arbitrary point lists at runtime; the
-      // narrow tuple type needs a cast for TS.
-      map.fitBounds(points as unknown as L.LatLngBoundsLiteral, { padding: [64, 64], maxZoom: 16.4 });
+      // Leaflet's fitBounds accepts a list of [lat, lng] tuples directly.
+      map.fitBounds(points, { padding: [64, 64], maxZoom: 16.4 });
       return;
     }
     map.flyTo([CAMPUS_CENTER.lat, CAMPUS_CENTER.lng], 15.2);
@@ -435,7 +455,17 @@ export default function Tracker() {
         {/* Map */}
         <div className="relative z-0 h-[56dvh] lg:h-[calc(100dvh-15rem)] lg:sticky lg:top-20 rounded-[1.5rem] overflow-hidden border border-border/60 shadow-[0_10px_45px_-18px_rgba(20,60,40,0.4)] bg-card">
           {viewMode === "3d" ? (
-            r3fFallback ? (
+            <Suspense
+              fallback={
+                <div className="grid h-full w-full place-items-center bg-background/60 backdrop-blur-sm">
+                  <div className="glass flex flex-col items-center gap-2.5 rounded-2xl px-6 py-4 shadow-sm">
+                    <LoaderCircle className="h-7 w-7 animate-spin text-primary" />
+                    <p className="text-xs font-semibold text-muted-foreground">Loading 3D view…</p>
+                  </div>
+                </div>
+              }
+            >
+              {r3fFallback ? (
               // Fallback: react-three-fiber scene when OpenFreeMap3D can't load.
               <Campus3DScene
                 mode={mapMode}
@@ -478,7 +508,8 @@ export default function Tracker() {
                 resetSignal={reset3d}
                 fitSignal={fit3d}
               />
-            )
+              )}
+            </Suspense>
           ) : (
             <>
               <CampusMap onReady={setMap} className="h-full w-full" dragRotate basemap={mapMode} />
