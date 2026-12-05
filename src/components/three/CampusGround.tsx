@@ -116,6 +116,44 @@ export function CampusGround({ data, palette, mode }: CampusGroundProps) {
     []
   );
 
+  // Grass gets its own material patched with a wind-shimmer shader: bright
+  // gust bands sweep across the lawn, driven by a shared time uniform.
+  const windTime = useMemo(() => ({ value: 0 }), []);
+  const grassMaterial = useMemo(() => {
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = windTime;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWindPos;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWindPos = position;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec3 vWindPos;\nuniform float uWindTime;"
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          {
+            float gust = sin(vWindPos.x * 0.035 + uWindTime * 1.7)
+                       * sin(vWindPos.z * 0.027 + uWindTime * 1.15);
+            float band = smoothstep(0.45, 0.95, gust * 0.5 + 0.5);
+            float ripple = sin(vWindPos.x * 0.22 + vWindPos.z * 0.18 + uWindTime * 3.2);
+            float shimmer = band * (0.65 + 0.35 * ripple);
+            diffuseColor.rgb *= 1.0 + shimmer * 0.16;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.14, 1.02), shimmer * 0.7);
+          }`
+        );
+    };
+    return mat;
+  }, [windTime]);
+  useEffect(() => {
+    return () => {
+      material.dispose();
+      grassMaterial.dispose();
+    };
+  }, [material, grassMaterial]);
+
   const waterTex = useMemo(() => makeWaterTexture(palette), [palette]);
   useEffect(() => () => waterTex.dispose(), [waterTex]);
 
@@ -147,6 +185,7 @@ export function CampusGround({ data, palette, mode }: CampusGroundProps) {
 
   // Scroll the wave texture so the water visibly flows across the surface.
   useFrame((state, dt) => {
+    windTime.value = state.clock.elapsedTime;
     waterTex.offset.x += dt * 0.015;
     waterTex.offset.y += dt * 0.03;
     if (!glints) return;
@@ -161,8 +200,8 @@ export function CampusGround({ data, palette, mode }: CampusGroundProps) {
 
   return (
     <>
-      <mesh geometry={layers.plane} material={material} />
-      {layers.green && <mesh geometry={layers.green} material={material} />}
+      <mesh geometry={layers.plane} material={grassMaterial} />
+      {layers.green && <mesh geometry={layers.green} material={grassMaterial} />}
       {layers.water && (
         <mesh geometry={layers.water} position={[0, 0.04, 0]}>
           <meshBasicMaterial map={waterTex} transparent opacity={0.95} />
