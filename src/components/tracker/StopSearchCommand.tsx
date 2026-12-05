@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import * as L from "leaflet";
-import { MapPin, Route as RouteIcon, Search } from "lucide-react";
+import { Box, MapPin, Route as RouteIcon, Search } from "lucide-react";
 import {
   CommandDialog,
   CommandEmpty,
@@ -21,6 +21,7 @@ interface StopSearchCommandProps {
   map: L.Map | null;
   onSelectStop: (stopId: string) => void;
   onSelectRoute: (routeId: string) => void;
+  onOpenR3F?: () => void;
 }
 
 /**
@@ -34,6 +35,7 @@ export function StopSearchCommand({
   map,
   onSelectStop,
   onSelectRoute,
+  onOpenR3F,
 }: StopSearchCommandProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -58,6 +60,8 @@ export function StopSearchCommand({
     };
   }, [q, stops, routes]);
 
+  const showR3FCommand = !!onOpenR3F && q.includes("r3f");
+
   return (
     <>
       <Button
@@ -77,8 +81,25 @@ export function StopSearchCommand({
         <CommandList>
           {!q ? (
             <CommandEmpty>Type to find a stop or route.</CommandEmpty>
-          ) : (
-            <CommandEmpty>No results for “{query}”.</CommandEmpty>
+          ) : matches.stops.length === 0 && matches.routes.length === 0 && !showR3FCommand ? (
+            <CommandEmpty>No results for "{query}".</CommandEmpty>
+          ) : null}
+          {showR3FCommand && (
+            <>
+              <CommandGroup heading="Views">
+                <CommandItem
+                  value="r3f-scene"
+                  onSelect={() => {
+                    setOpen(false);
+                    onOpenR3F!();
+                  }}
+                >
+                  <Box className="h-4 w-4 text-amber-500" />
+                  <span className="font-semibold">Open R3F 3D campus scene</span>
+                </CommandItem>
+              </CommandGroup>
+              {(matches.stops.length > 0 || matches.routes.length > 0) && <CommandSeparator />}
+            </>
           )}
           {matches.stops.length > 0 && (
             <>

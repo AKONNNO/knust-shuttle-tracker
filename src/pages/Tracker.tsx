@@ -447,6 +447,11 @@ export default function Tracker() {
             map={map}
             onSelectStop={setSelectedStop}
             onSelectRoute={setSelectedRoute}
+            onOpenR3F={() => {
+              setViewMode("3d");
+              setR3fFallback(true);
+              if (map) setMap(null);
+            }}
           />
         </div>
       </div>
