@@ -453,35 +453,6 @@ function addBuildings3D(map: maplibregl.Map, mode: "light" | "dark") {
   }
 }
 
-/**
- * Pre-warm the tile cache from IndexedDB before the map starts loading.
- * This makes tiles load from cache instead of network, making 3D map instant.
- */
-async function warmTileCache(map: maplibregl.Map): Promise<void> {
-  const center = map.getCenter();
-  const zoom = map.getZoom();
-  const size = map.getCanvas();
-
-  const tiles = getViewportTiles(
-    [center.lng, center.lat],
-    zoom,
-    size.width,
-    size.height,
-    0.8 // Larger buffer for smoother panning
-  );
-
-  // Check each tile and preload from cache into MapLibre's memory
-  await Promise.all(
-    tiles.map(async (tile) => {
-      const cached = await getTile(tile.url);
-      if (cached) {
-        // Tile is cached, MapLibre will pick it up via transformRequest
-        return;
-      }
-    })
-  );
-}
-
 export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -583,7 +554,6 @@ export function OpenFreeMap3D(props: OpenFreeMap3DProps) {
       ensureLayers(map);
       addBuildings3D(map, propsRef.current.mode);
       hydrate(map);
-      warmTileCache(map);
       cacheVisibleTiles();
       prefetchStyleAssets(propsRef.current.mode === "dark" ? DARK_STYLE : LIGHT_STYLE);
       // A late successful load dismisses any stale transient-error overlay.
